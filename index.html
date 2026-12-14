@@ -534,6 +534,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     yawObject.add(playerAvatarRoot);
     let playerAvatarModel = null;
     let playerAvatarMixer = null;
+    const avatarAnimationActions=new Map();
+    let activeAvatarAction=null;
     let playerAvatarMoving = 0;
     let thirdPersonMode = false;
     const avatarMotion = { phase:0, bob:0, lastSpeed:0 };
@@ -624,7 +626,12 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           playerAvatarModel = model;
           if (model.animations && model.animations.length){
             playerAvatarMixer = new modules.AnimationMixer(model);
-            playerAvatarMixer.clipAction(model.animations[0]).play();
+            for(const clip of model.animations){
+              avatarAnimationActions.set(clip.name,playerAvatarMixer.clipAction(clip));
+            }
+            const idleClip=model.animations.find(clip=>/idle|breath|stand/i.test(clip.name)) || model.animations[0];
+            activeAvatarAction=avatarAnimationActions.get(idleClip.name);
+            activeAvatarAction.reset().fadeIn(.3).play();
           }
           return model;
         })();
@@ -746,7 +753,22 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     }
 
     function updatePlayerAvatar(dt,speed){
-      if (playerAvatarMixer) playerAvatarMixer.update(dt);
+      if (playerAvatarMixer){
+        const role=speed>6.1?"run":speed>.3?"walk":"idle";
+        const clips=Array.from(avatarAnimationActions.entries());
+        const expression=role==="run"?/run|sprint/i:(role==="walk"?/walk|locomotion/i:/idle|breath|stand/i);
+        const fallback=clips.find(([name])=>/idle|breath|stand/i.test(name)) || clips[0];
+        const target=(clips.find(([name])=>expression.test(name))||fallback)?.[1];
+        if (target && target!==activeAvatarAction){
+          if(activeAvatarAction)activeAvatarAction.fadeOut(.22);
+          target.reset().fadeIn(.22).play();
+          activeAvatarAction=target;
+        }
+        if(target && role!=="idle"){
+          target.timeScale=Math.max(.75,Math.min(1.45,speed/(role==="run"?7.5:4.5)));
+        } else if(target)target.timeScale=1;
+        playerAvatarMixer.update(dt);
+      }
       if (!playerAvatarModel) return;
       if (playerAvatarModel.userData.proceduralSurvivor){
         const stride = Math.sin(avatarMotion.phase)*Math.min(0.7,speed/7);
@@ -3022,6 +3044,23 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       }
       if (!zombieTemplate) createFallbackZombieTemplate();
       if (!playerAvatarModel) createFallbackSurvivor();
+      // The weapon and character packs load independently; attach the third-person
+      // weapon even when the player's FBX finishes after the gun's FBX.
+      const hand=playerAvatarModel.getObjectByName("hand_fkR") ||
+        playerAvatarModel.getObjectByName("hand_ikR") ||
+        playerAvatarModel.getObjectByName("DEF-handR");
+      for(const [weapon,kind] of [[suppliedBatThirdPerson,"bat"],[suppliedPistolThirdPerson,"pistol"]]){
+        if(!weapon || weapon.parent)continue;
+        if(hand){
+          hand.add(weapon);
+          weapon.position.set(.015,.02,kind==="bat"?.02:-.025);
+          weapon.rotation.set(kind==="bat"?Math.PI/2:0,kind==="bat"?0:Math.PI,0);
+        } else {
+          playerAvatarRoot.add(weapon);
+          weapon.position.set(.27,kind==="bat"?.94:1.02,-.14);
+          weapon.rotation.set(kind==="bat"?Math.PI/2:0,kind==="bat"?0:Math.PI,0);
+        }
+      }
       document.getElementById("assetStatus").textContent =
         available.zombie && zombieTemplate && !zombieTemplate.userData.proceduralZombie
         ? "MODEL PACK ACTIVE" : "STANDALONE ART MODE";
@@ -4011,7 +4050,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 
       for (const civilian of civilians) removeCivilian(civilian);
       civilians.length = 0;
-      for (const zombie of zombies) scene.remove(zombie.group);
+      for (const zombie of zombies){
+        scene.remove(zombie.group);
+        releaseZombieAnimation(zombie);
+      }
       zombies.length = 0;
       for (const barricade of barricades){
         setBarricadeBuilt(barricade,false);
@@ -4442,6 +4484,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     const upVec = new THREE.Vector3(0,1,0);
 
     function updateWeather(dt){
+      // Rain is hidden under the enterable college roof.
+      const insideCollege=Math.abs(yawObject.position.x)<34 &&
+        yawObject.position.z>-.8 && yawObject.position.z<26.5;
+      rain.visible=!insideCollege;
       skyDome.position.set(yawObject.position.x,0,yawObject.position.z);
       rain.position.set(yawObject.position.x,0,yawObject.position.z);
       for (let i=0; i<RAIN_COUNT; i++){
