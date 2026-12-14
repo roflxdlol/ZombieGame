@@ -1,0 +1,4019 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>North Devon College: The Outbreak</title>
+  <style>
+    html,body{margin:0;height:100%;background:#0b0f1b;color:#e9f1ff;font-family:system-ui, -apple-system, Segoe UI, Roboto, sans-serif;}
+    #overlay{
+      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+      background:rgba(4,8,13,.78);backdrop-filter: blur(8px);
+      z-index: 10;
+      opacity: 1;
+    }
+    .panel{
+      width:min(940px,92vw);background:rgba(17,24,31,.96);border:1px solid #586674;border-radius:12px;
+      padding:18px;box-shadow:0 18px 56px rgba(0,0,0,.62);
+    }
+    button{
+      background:#b9c9ce;border:none;color:#101619;font-weight:700;padding:10px 14px;border-radius:8px;
+      cursor:pointer;
+    }
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .hint{opacity:.85;line-height:1.4}
+    #hud{
+      position:fixed;left:12px;bottom:12px;opacity:.85;font-size:13px;z-index: 5;
+      background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.14);
+      padding:8px 10px;border-radius:12px;white-space:pre;
+      max-width:min(520px,92vw);
+    }
+    #resetBtn{
+      position:fixed;right:12px;top:12px;z-index:6;display:none;
+    }
+    #mapAttribution{
+      position:fixed;right:12px;bottom:62px;z-index:5;
+      padding:6px 9px;border-radius:9px;background:rgba(0,0,0,.35);
+      font-size:11px;opacity:.8;
+    }
+    #mapAttribution a{color:#bdeafa}
+    #status{
+      margin-top:12px;
+      padding:10px 12px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.18);
+      background:rgba(0,0,0,.22);
+      font-size:13px;
+      line-height:1.35;
+      white-space:pre-wrap;
+      display:none;
+    }
+    .barWrap{
+      margin-top:12px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.18);
+      background:rgba(0,0,0,.22);
+      overflow:hidden;
+      height:14px;
+      display:none;
+    }
+    .barFill{
+      height:100%;
+      width:0%;
+      background:linear-gradient(90deg, rgba(102,217,255,.35), rgba(102,217,255,1));
+      transition:width .12s linear;
+    }
+    .barLabel{
+      margin-top:8px;
+      font-size:12px;
+      opacity:.85;
+      display:none;
+    }
+    #crosshair{
+      position:fixed;left:50%;top:50%;width:16px;height:16px;z-index:4;
+      transform:translate(-50%,-50%);pointer-events:none;display:none;
+    }
+    #crosshair::before,#crosshair::after{
+      content:"";position:absolute;background:#fff;box-shadow:0 0 4px #000;
+    }
+    #crosshair::before{left:7px;top:1px;width:2px;height:14px}
+    #crosshair::after{left:1px;top:7px;width:14px;height:2px}
+    #damageFlash{
+      position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;
+      background:radial-gradient(ellipse at center,transparent 35%,rgba(130,20,20,.62) 100%);
+    }
+    canvas{display:block}
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <div class="panel">
+      <h2 style="margin:0 0 10px 0;">North Devon College: The Outbreak</h2>
+
+      <p class="hint" style="margin:0 0 10px 0;">
+        Petroc has gone dark. Explore the storm-soaked college, survive zombie waves, and earn coins.<br/>
+        Quest VR: <b>Left stick</b> move, <b>Right stick</b> snap turn, <b>A</b> interact, <b>X</b> barricade, <b>B</b> switch weapon, <b>Y</b> reload, <b>Right trigger</b> attack.
+      </p>
+
+      <p class="hint" style="margin:0 0 12px 0;">
+        Desktop: <b>WASD</b> move, hold <b>Shift</b> to sprint, <b>Space</b> jump, <b>V</b> switch first/third person, <b>mouse</b> look (arrow keys fallback); <b>1-5</b> switch owned weapons, <b>E</b> interact/repair, <b>B</b> barricade, <b>left-click</b> attack, <b>Q</b> reload, <b>R</b> reset. At the mystery box, use <b>U</b> to upgrade or <b>F</b> for ammo.
+      </p>
+
+      <button id="startBtn">Start Survival</button>
+
+      <div class="barWrap" id="barWrap"><div class="barFill" id="barFill"></div></div>
+      <div class="barLabel" id="barLabel">Loading…</div>
+
+      <div id="status"></div>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="damageFlash"></div>
+  <div id="hud">WASD + mouse | Hold Shift to sprint | Space to jump</div>
+  <button id="resetBtn">Reset outbreak (R)</button>
+  <div id="mapAttribution">Location reference: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></div>
+
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+  </script>
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+
+    window.THREE = THREE;
+    window.zombieModulesReady = Promise.all([
+      import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/FBXLoader.js"),
+      import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js"),
+    ]).then(([loader,skeleton]) => ({
+      FBXLoader:loader.FBXLoader,
+      cloneSkeleton:skeleton.clone,
+      AnimationMixer:THREE.AnimationMixer,
+      LoopRepeat:THREE.LoopRepeat,
+      LoopOnce:THREE.LoopOnce
+    })).catch(error => {
+      window.zombieModulesError = error;
+      console.error("Zombie model support failed to load:",error);
+      return null;
+    });
+
+    const overlay = document.getElementById("overlay");
+    const startBtn = document.getElementById("startBtn");
+    const statusBox = document.getElementById("status");
+    const barWrap = document.getElementById("barWrap");
+    const barFill = document.getElementById("barFill");
+    const barLabel = document.getElementById("barLabel");
+    const hud = document.getElementById("hud");
+    const damageFlashElement = document.getElementById("damageFlash");
+    const crosshair = document.getElementById("crosshair");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function setStatus(msg){
+      statusBox.style.display = "block";
+      statusBox.textContent = msg;
+      console.log(msg);
+    }
+    function showProgress(label, pct){
+      barWrap.style.display = "block";
+      barLabel.style.display = "block";
+      barLabel.textContent = label;
+      barFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+    function hideProgress(){
+      barWrap.style.display = "none";
+      barLabel.style.display = "none";
+      barFill.style.width = "0%";
+    }
+    function fadeOverlayOut(){
+      overlay.style.transition = "opacity 1s";
+      overlay.style.opacity = 0;
+      setTimeout(() => overlay.style.display = "none", 1000);
+    }
+
+    if (!window.THREE) {
+      setStatus("ERROR: the local Three.js module did not initialize (https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js).");
+      startBtn.disabled = true;
+      throw new Error("THREE missing");
+    }
+
+    function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+    function lerp(a,b,t){ return a + (b-a)*t; }
+
+    // ---------------- GitHub Pages-safe asset URLs ----------------
+    const BASE_URL = new URL("./", window.location.href);
+    function asset(relPath){
+      const clean = String(relPath).replace(/^\//, "");
+      return new URL(clean, BASE_URL).toString();
+    }
+
+    // ---------------- Scene ----------------
+    const scene = new THREE.Scene();
+    const stormColor = 0x303a46;
+    scene.background = new THREE.Color(stormColor);
+    scene.fog = new THREE.Fog(stormColor, 18, 520);
+
+    const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 5000);
+    const stormSkyCanvas = document.createElement("canvas");
+    stormSkyCanvas.width = 512;
+    stormSkyCanvas.height = 256;
+    const stormSkyContext = stormSkyCanvas.getContext("2d");
+    const skyGradient = stormSkyContext.createLinearGradient(0,0,0,256);
+    skyGradient.addColorStop(0,"#17212d");
+    skyGradient.addColorStop(0.52,"#303a47");
+    skyGradient.addColorStop(1,"#707b82");
+    stormSkyContext.fillStyle = skyGradient;
+    stormSkyContext.fillRect(0,0,512,256);
+    stormSkyContext.filter = "blur(18px)";
+    for (let cloud=0; cloud<28; cloud++){
+      stormSkyContext.fillStyle = `rgba(150,164,176,${0.04+Math.random()*0.1})`;
+      stormSkyContext.beginPath();
+      stormSkyContext.ellipse(
+        Math.random()*512,Math.random()*190,45+Math.random()*95,12+Math.random()*34,
+        Math.random()*0.3-0.15,0,Math.PI*2
+      );
+      stormSkyContext.fill();
+    }
+    stormSkyContext.filter = "none";
+    const stormSkyTexture = new THREE.CanvasTexture(stormSkyCanvas);
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(4200,32,16),
+      new THREE.MeshBasicMaterial({ map:stormSkyTexture, side:THREE.BackSide, depthWrite:false, fog:false })
+    );
+    skyDome.renderOrder = -10;
+    scene.add(skyDome);
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    renderer.xr.enabled = true; // ✅ WebXR
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xaab8c7, 0x222522, 1.02));
+    const sun = new THREE.DirectionalLight(0xb5c4d1, 0.78);
+    sun.position.set(-90, 150, 65);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048,2048);
+    sun.shadow.camera.left = -260;
+    sun.shadow.camera.right = 260;
+    sun.shadow.camera.top = 260;
+    sun.shadow.camera.bottom = -260;
+    sun.shadow.camera.far = 600;
+    sun.shadow.bias = -0.00015;
+    scene.add(sun);
+    const lightning = new THREE.DirectionalLight(0xc8dfff,0);
+    lightning.position.set(35,180,-70);
+    scene.add(lightning);
+    let lightningTimer = 9 + Math.random()*12;
+    let lightningTime = 0;
+
+    const RAIN_COUNT = 1800;
+    const rainPositions = new Float32Array(RAIN_COUNT*6);
+    const rainSpeeds = new Float32Array(RAIN_COUNT);
+    for (let i=0; i<RAIN_COUNT; i++){
+      const offset = i*6;
+      const x = (Math.random()-0.5)*110;
+      const y = 4+Math.random()*38;
+      const z = (Math.random()-0.5)*110;
+      rainPositions[offset] = x;
+      rainPositions[offset+1] = y;
+      rainPositions[offset+2] = z;
+      rainPositions[offset+3] = x+0.12;
+      rainPositions[offset+4] = y-0.9;
+      rainPositions[offset+5] = z+0.035;
+      rainSpeeds[i] = 28+Math.random()*16;
+    }
+    const rainGeometry = new THREE.BufferGeometry();
+    rainGeometry.setAttribute("position",new THREE.BufferAttribute(rainPositions,3));
+    const rainMaterial = new THREE.LineBasicMaterial({
+      color:0xaebdca, transparent:true, opacity:0.27, depthWrite:false
+    });
+    const rain = new THREE.LineSegments(rainGeometry,rainMaterial);
+    rain.frustumCulled = false;
+    scene.add(rain);
+
+    // ---------------- Layout ----------------
+    const ROOM_COUNT = 12;
+    const ROOM_HALF = 42;
+    const ROOM_SIZE = ROOM_HALF * 2;
+
+    const MAX_BUILD_HEIGHT = 128;
+
+    const PLAYER_Y = 1.7;
+    const WORLD_HALF_X = 260;
+    const WORLD_HALF_Z = 320;
+    const CAMPUS_LAT = 51.0722176;
+    const CAMPUS_LON = -4.0686027;
+
+    function geoToWorld(lat, lon){
+      const metersPerDegreeLon = 111320 * Math.cos(CAMPUS_LAT * Math.PI / 180);
+      return new THREE.Vector3(
+        (lon - CAMPUS_LON) * metersPerDegreeLon,
+        0,
+        (lat - CAMPUS_LAT) * 111320
+      );
+    }
+
+    // collision
+    const PLAYER_R = 0.55;
+    const PLAYER_HEIGHT = 1.8;
+    const PLAYER_GRAVITY = 22;
+    const PLAYER_JUMP_SPEED = 8.2;
+    const wallColliders = [];
+    const destructibleMeshes = new Set();
+    const resettableMeshes = new Set();
+    const resettableColliders = [];
+    const driveSegments = [];
+    const parkingSpots = [];
+    const vehicles = [];
+    const collegeDoors = [];
+    const VEHICLE_RADIUS = 2.5;
+    let drivenVehicle = null;
+    let thirdPersonVehicleCamera = false;
+    let playerVerticalVelocity = 0;
+    let playerGrounded = true;
+    function registerDestructible(mesh, resettable=true){
+      scene.add(mesh);
+      destructibleMeshes.add(mesh);
+      if (resettable) resettableMeshes.add(mesh);
+      return mesh;
+    }
+    function pushColliderFromBox(centerX, centerZ, sizeX, sizeZ, mesh, resettable=true){
+      const collider = {
+        minX: centerX - sizeX/2,
+        maxX: centerX + sizeX/2,
+        minZ: centerZ - sizeZ/2,
+        maxZ: centerZ + sizeZ/2,
+        minY: mesh.position.y - (mesh.geometry.parameters.height || 2)/2,
+        maxY: mesh.position.y + (mesh.geometry.parameters.height || 2)/2,
+        mesh
+      };
+      wallColliders.push(collider);
+      destructibleMeshes.add(mesh);
+      if (resettable){
+        resettableMeshes.add(mesh);
+        resettableColliders.push(collider);
+      }
+    }
+    function circleIntersectsAABB(px, pz, aabb, radius=PLAYER_R){
+      const cx = clamp(px, aabb.minX, aabb.maxX);
+      const cz = clamp(pz, aabb.minZ, aabb.maxZ);
+      const dx = px - cx;
+      const dz = pz - cz;
+      return (dx*dx + dz*dz) < (radius*radius);
+    }
+
+    // Audio zones follow the college, station, town centre, and surrounding districts.
+    const roomCenters = [
+      [0,0],[-65,36],[-70,-42],[0,62],[76,38],[82,-38],
+      [-130,105],[132,115],[-142,-112],[144,-118],[-5,-165],[12,165]
+    ].map(([x,z]) => new THREE.Vector3(x,0,z));
+
+    // Corner positions
+    const CORNER_INSET = 1.6;
+    function roomCornerPositions(center){
+      const xW = center.x - (ROOM_HALF - CORNER_INSET);
+      const xE = center.x + (ROOM_HALF - CORNER_INSET);
+      const zN = center.z + (ROOM_HALF - CORNER_INSET);
+      const zS = center.z - (ROOM_HALF - CORNER_INSET);
+      const y  = PLAYER_Y;
+      return [
+        new THREE.Vector3(xW, y, zN),
+        new THREE.Vector3(xE, y, zN),
+        new THREE.Vector3(xW, y, zS),
+        new THREE.Vector3(xE, y, zS),
+      ];
+    }
+
+    const roomCorners = [];
+    for (let i=0; i<roomCenters.length; i++){
+      const corners = roomCornerPositions(roomCenters[i]);
+      roomCorners.push(corners);
+    }
+
+    // ---------------- Player rig ----------------
+    const yawObject = new THREE.Object3D();
+    yawObject.position.set(0, PLAYER_Y, -8);
+    yawObject.rotation.y = Math.PI;
+    const pitchObject = new THREE.Object3D();
+    pitchObject.add(camera);
+    yawObject.add(pitchObject);
+    scene.add(yawObject);
+    const playerAvatarRoot = new THREE.Group();
+    playerAvatarRoot.position.y = -PLAYER_Y;
+    playerAvatarRoot.visible = false;
+    yawObject.add(playerAvatarRoot);
+    let playerAvatarModel = null;
+    let playerAvatarMixer = null;
+    let playerAvatarMoving = 0;
+    let thirdPersonMode = false;
+    const avatarMotion = { phase:0, bob:0, lastSpeed:0 };
+    const avatarFrameStart = new THREE.Vector3();
+    const playerTexturePromises = new Map();
+    let suppliedBatFirstPerson = null;
+    let suppliedBatThirdPerson = null;
+    let suppliedPistolFirstPerson = null;
+    let suppliedPistolThirdPerson = null;
+    let weaponAssetsPromise = null;
+    let playerAvatarPromise = null;
+
+    function loadSharedTexture(url, colorSpace=THREE.NoColorSpace){
+      if (!playerTexturePromises.has(url)){
+        playerTexturePromises.set(url,new THREE.TextureLoader().loadAsync(url).then(texture => {
+          texture.colorSpace = colorSpace;
+          texture.anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
+          return texture;
+        }));
+      }
+      return playerTexturePromises.get(url);
+    }
+
+    async function loadPlayerAvatar(){
+      if (!playerAvatarPromise){
+        playerAvatarPromise = (async () => {
+          const modules = await window.zombieModulesReady;
+          if (!modules) throw new Error("FBX support could not be loaded for the playable character.");
+          const model = await new modules.FBXLoader().loadAsync(asset("assets/player/miyako_viewer.fbx"));
+          const baseColorMaterials = new Set([
+            "mtl_miyako_bodytight","mtl_miyako_body","mtl_miyako_boot","mtl_miyako_brow",
+            "mtl_miyako_face_back","mtl_miyako_face","mtl_miyako_hair_back","mtl_miyako_hair",
+            "mtl_miyako_hair_braid","mtl_miyako_hair_ext","mtl_miyako_hair_inner","mtl_miyako_halo",
+            "mtl_miyako_headset","mtl_miyako_iris","mtl_miyako_knee","mtl_miyako_skirt",
+            "mtl_miyako_sleeve","mtl_miyako_uniform","mtl_miyako_vest"
+          ]);
+          const textureRequests = [];
+          for (const name of baseColorMaterials){
+            textureRequests.push([
+              `${name}:base`,
+              loadSharedTexture(asset(`assets/player/textures/i_${name}_BaseColor.png`),THREE.SRGBColorSpace)
+            ]);
+            if (name !== "mtl_miyako_halo"){
+              textureRequests.push([
+                `${name}:roughness`,
+                loadSharedTexture(asset(`assets/player/textures/i_${name}_Roughness.png`))
+              ]);
+            }
+            if (name === "mtl_miyako_boot"){
+              textureRequests.push([
+                `${name}:normal`,
+                loadSharedTexture(asset(`assets/player/textures/i_${name}_Normal.png`))
+              ]);
+            }
+          }
+          const textures = new Map(await Promise.all(textureRequests.map(async ([name,promise]) =>
+            [name,await promise]
+          )));
+
+          let meshCount = 0;
+          model.traverse(object => {
+            if (!object.isMesh) return;
+            meshCount++;
+            object.castShadow = true;
+            object.receiveShadow = true;
+            const materials = Array.isArray(object.material) ? object.material : [object.material];
+            for (const material of materials){
+              if (!material) continue;
+              if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+              if (!baseColorMaterials.has(material.name)) continue;
+              material.map = textures.get(`${material.name}:base`);
+              material.roughnessMap = textures.get(`${material.name}:roughness`) || null;
+              material.normalMap = textures.get(`${material.name}:normal`) || null;
+              material.color.set(0xffffff);
+              material.roughness = 0.84;
+              material.metalness = material.name === "mtl_miyako_headset" ? 0.32 : 0.02;
+              material.needsUpdate = true;
+            }
+          });
+          if (!meshCount) throw new Error("The Miyako FBX contains no renderable meshes.");
+          model.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(model);
+          const height = bounds.max.y-bounds.min.y;
+          if (height < 1) throw new Error("The Miyako FBX has invalid character proportions.");
+          model.position.y -= bounds.min.y;
+          playerAvatarRoot.rotation.y = Math.PI;
+          playerAvatarRoot.add(model);
+          playerAvatarModel = model;
+          if (model.animations && model.animations.length){
+            playerAvatarMixer = new modules.AnimationMixer(model);
+            playerAvatarMixer.clipAction(model.animations[0]).play();
+          }
+          return model;
+        })();
+      }
+      return playerAvatarPromise;
+    }
+
+    function centerAndScaleAsset(model,targetSize){
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const largest = Math.max(size.x,size.y,size.z);
+      if (!Number.isFinite(largest) || largest <= 0) throw new Error("A supplied weapon model has invalid bounds.");
+      const pivot = new THREE.Group();
+      pivot.add(model);
+      model.position.sub(center);
+      pivot.scale.setScalar(targetSize/largest);
+      return pivot;
+    }
+
+    async function loadWeaponAssets(){
+      if (!weaponAssetsPromise){
+        weaponAssetsPromise = (async () => {
+          const modules = await window.zombieModulesReady;
+          if (!modules) throw new Error("FBX support could not be loaded for the supplied weapons.");
+          const loader = new modules.FBXLoader();
+          const [batSource,pistolSource] = await Promise.all([
+            loader.loadAsync(asset("assets/bat/Baseball%20bat/Post-Apocalyptic%20Baseball%20Bat.fbx")),
+            loader.loadAsync(asset("assets/gun/Gun_Lows.fbx"))
+          ]);
+          const textureSpecs = [
+            ["assets/bat/bat-textures/bat-base.png",THREE.SRGBColorSpace],
+            ["assets/bat/bat-textures/bat-roughness.png",THREE.NoColorSpace],
+            ["assets/bat/bat-textures/nail-base.png",THREE.SRGBColorSpace],
+            ["assets/bat/bat-textures/nail-roughness.png",THREE.NoColorSpace],
+            ["assets/bat/bat-textures/fabric-base.png",THREE.SRGBColorSpace],
+            ["assets/bat/bat-textures/fabric-roughness.png",THREE.NoColorSpace],
+            ["assets/gun/Gun_BaseColor.png",THREE.SRGBColorSpace],
+            ["assets/gun/Gun_Roughness.png",THREE.NoColorSpace],
+            ["assets/gun/GunSite_BaseColor.png",THREE.SRGBColorSpace],
+            ["assets/gun/GunSite_Roughness.png",THREE.NoColorSpace],
+            ["assets/gun/GunVents_BaseColor.png",THREE.SRGBColorSpace],
+            ["assets/gun/GunVents_Roughness.png",THREE.NoColorSpace]
+          ];
+          const textureValues = await Promise.all(textureSpecs.map(([path,colorSpace]) =>
+            loadSharedTexture(asset(path),colorSpace)
+          ));
+          const textures = new Map(textureSpecs.map(([path],index) => [path,textureValues[index]]));
+          const assignWeaponMaterials = (root,kind) => {
+            root.traverse(object => {
+              if (!object.isMesh) return;
+              object.castShadow = true;
+              object.receiveShadow = true;
+              const materials = Array.isArray(object.material) ? object.material : [object.material];
+              for (const material of materials){
+                if (!material) continue;
+                let basePath = null;
+                let roughnessPath = null;
+                if (kind === "bat"){
+                  if (material.name === "Бита"){
+                    basePath = "assets/bat/bat-textures/bat-base.png";
+                    roughnessPath = "assets/bat/bat-textures/bat-roughness.png";
+                  } else if (material.name === "Гвоздь"){
+                    basePath = "assets/bat/bat-textures/nail-base.png";
+                    roughnessPath = "assets/bat/bat-textures/nail-roughness.png";
+                  } else {
+                    basePath = "assets/bat/bat-textures/fabric-base.png";
+                    roughnessPath = "assets/bat/bat-textures/fabric-roughness.png";
+                  }
+                } else {
+                  const prefix = material.name === "GunSite" ? "GunSite" :
+                    (material.name === "GunVents" ? "GunVents" : "Gun");
+                  basePath = `assets/gun/${prefix}_BaseColor.png`;
+                  roughnessPath = `assets/gun/${prefix}_Roughness.png`;
+                }
+                material.map = textures.get(basePath);
+                material.roughnessMap = textures.get(roughnessPath);
+                material.color.set(0xffffff);
+                material.roughness = 0.72;
+                material.metalness = kind === "gun" ? 0.38 : 0.12;
+                material.needsUpdate = true;
+              }
+            });
+          };
+          assignWeaponMaterials(batSource,"bat");
+          assignWeaponMaterials(pistolSource,"gun");
+          suppliedBatFirstPerson = centerAndScaleAsset(batSource,1.35);
+          suppliedBatThirdPerson = suppliedBatFirstPerson.clone(true);
+          suppliedBatFirstPerson.position.set(0.32,-0.27,-0.63);
+          suppliedBatFirstPerson.rotation.set(0,Math.PI,0.48);
+          suppliedPistolFirstPerson = centerAndScaleAsset(pistolSource,0.34);
+          suppliedPistolThirdPerson = suppliedPistolFirstPerson.clone(true);
+          suppliedPistolFirstPerson.position.set(0.32,-0.30,-0.62);
+          suppliedPistolFirstPerson.rotation.set(0,Math.PI,0);
+          camera.add(suppliedBatFirstPerson,suppliedPistolFirstPerson);
+          if (playerAvatarModel){
+            const rightHand = playerAvatarModel.getObjectByName("hand_fkR") ||
+              playerAvatarModel.getObjectByName("hand_ikR") ||
+              playerAvatarModel.getObjectByName("DEF-handR");
+            if (rightHand){
+              suppliedBatThirdPerson.position.set(0.015,0.02,0.02);
+              suppliedBatThirdPerson.rotation.set(Math.PI/2,0,0);
+              suppliedPistolThirdPerson.position.set(0.015,0.02,-0.025);
+              suppliedPistolThirdPerson.rotation.set(0,Math.PI,0);
+              rightHand.add(suppliedBatThirdPerson,suppliedPistolThirdPerson);
+            } else {
+              playerAvatarRoot.add(suppliedBatThirdPerson,suppliedPistolThirdPerson);
+              suppliedBatThirdPerson.position.set(0.27,0.94,-0.12);
+              suppliedBatThirdPerson.rotation.set(Math.PI/2,0,0);
+              suppliedPistolThirdPerson.position.set(0.25,1.02,-0.15);
+              suppliedPistolThirdPerson.rotation.set(0,Math.PI,0);
+            }
+          }
+          return true;
+        })();
+      }
+      return weaponAssetsPromise;
+    }
+
+    function updatePlayerAvatar(dt,speed){
+      if (playerAvatarMixer) playerAvatarMixer.update(dt);
+      if (!playerAvatarModel) return;
+      const targetMove = clamp(speed/4.9,0,1);
+      playerAvatarMoving += (targetMove-playerAvatarMoving)*(1-Math.exp(-9*dt));
+      const sprinting = keys.shift && playerAvatarMoving > 0.05;
+      avatarMotion.phase += dt*(4.8+playerAvatarMoving*(sprinting ? 4.1 : 2.2));
+      const cycle = Math.sin(avatarMotion.phase)*playerAvatarMoving;
+      avatarMotion.bob += ((playerGrounded ? Math.abs(cycle)*0.025*playerAvatarMoving : 0)-avatarMotion.bob)*(1-Math.exp(-10*dt));
+      playerAvatarRoot.position.y = -PLAYER_Y+avatarMotion.bob;
+      playerAvatarRoot.rotation.z += (
+        ((keys.a ? 1 : 0)-(keys.d ? 1 : 0))*(sprinting ? 0.035 : 0.02)-
+        playerAvatarRoot.rotation.z
+      )*(1-Math.exp(-8*dt));
+      playerAvatarRoot.visible = thirdPersonMode && !drivenVehicle && !survival.gameOver;
+      const usingBat = equippedWeapon === "bat";
+      const usingPistol = equippedWeapon === "pistol";
+      const firstPerson = !thirdPersonMode && !drivenVehicle;
+      if (suppliedBatFirstPerson) suppliedBatFirstPerson.visible = firstPerson && usingBat && !survival.gameOver;
+      if (suppliedPistolFirstPerson) suppliedPistolFirstPerson.visible = firstPerson && usingPistol && !survival.gameOver;
+      if (suppliedBatThirdPerson) suppliedBatThirdPerson.visible = thirdPersonMode && usingBat && !survival.gameOver;
+      if (suppliedPistolThirdPerson) suppliedPistolThirdPerson.visible = thirdPersonMode && usingPistol && !survival.gameOver;
+      if (suppliedBatFirstPerson){
+        const progress = batSwingTimer > 0 ? 1-batSwingTimer/0.34 : 0;
+        const swing = batSwingTimer > 0 ? Math.sin(progress*Math.PI) : 0;
+        suppliedBatFirstPerson.rotation.x = swing*0.82;
+        suppliedBatFirstPerson.rotation.z = 0.48-swing*0.95;
+      }
+    }
+
+    function getThirdPersonCameraDistance(){
+      const startX = yawObject.position.x;
+      const startY = yawObject.position.y+0.28;
+      const startZ = yawObject.position.z;
+      const rayX = Math.sin(yawObject.rotation.y);
+      const rayZ = Math.cos(yawObject.rotation.y);
+      let nearest = 5.2;
+      for (const collider of wallColliders){
+        let enter = 0;
+        let exit = nearest;
+        let hit = true;
+        for (let axis=0; axis<3; axis++){
+          const start = axis===0 ? startX : (axis===1 ? startY : startZ);
+          const ray = axis===0 ? rayX : (axis===1 ? 0 : rayZ);
+          const min = axis===0 ? collider.minX-0.24 :
+            (axis===1 ? (collider.minY === undefined ? -10 : collider.minY)-0.24 : collider.minZ-0.24);
+          const max = axis===0 ? collider.maxX+0.24 :
+            (axis===1 ? (collider.maxY === undefined ? 20 : collider.maxY)+0.24 : collider.maxZ+0.24);
+          if (Math.abs(ray) < 0.00001){
+            if (start < min || start > max) hit = false;
+            continue;
+          }
+          let a = (min-start)/ray;
+          let b = (max-start)/ray;
+          if (a > b){ const swap=a; a=b; b=swap; }
+          enter = Math.max(enter,a);
+          exit = Math.min(exit,b);
+          if (enter > exit) hit = false;
+        }
+        if (hit && exit >= 0) nearest = Math.min(nearest,Math.max(0.45,enter-0.16));
+      }
+      return nearest;
+    }
+
+    function updatePlayerCamera(dt){
+      if (drivenVehicle){
+        playerAvatarRoot.visible = false;
+        return;
+      }
+      const targetDistance = thirdPersonMode ? getThirdPersonCameraDistance() : 0;
+      const target = new THREE.Vector3(0,thirdPersonMode ? 0.24 : 0,targetDistance);
+      camera.position.lerp(target,1-Math.exp(-12*dt));
+      playerAvatarRoot.visible = Boolean(playerAvatarModel) && thirdPersonMode &&
+        !drivenVehicle && !survival.gameOver;
+      crosshair.style.display = thirdPersonMode || isLocked ? "block" : "none";
+    }
+
+    function togglePlayerCamera(){
+      if (drivenVehicle){
+        thirdPersonVehicleCamera = !thirdPersonVehicleCamera;
+        return;
+      }
+      thirdPersonMode = !thirdPersonMode;
+      showGameMessage(thirdPersonMode ? "Third-person view" : "First-person view");
+    }
+
+    // Desktop pointer lock
+    let isLocked = false;
+    let pointerLockWarning = "";
+    let pointerLockWarningLogged = false;
+    const PI_2 = Math.PI / 2;
+
+    function requestLock(){
+      if (renderer.xr.isPresenting || document.pointerLockElement === document.body) return;
+      const reportFailure = error => {
+        pointerLockWarning = "Mouse lock unavailable; use arrows or click scene to retry";
+        if (!pointerLockWarningLogged){
+          console.warn("Pointer lock request failed:", error);
+          pointerLockWarningLogged = true;
+        }
+      };
+      try{
+        const request = document.body.requestPointerLock?.();
+        if (request && typeof request.catch === "function") request.catch(reportFailure);
+      }catch(error){
+        reportFailure(error);
+      }
+    }
+    renderer.domElement.addEventListener("click", requestLock);
+    document.addEventListener("pointerlockchange", () => {
+      isLocked = (document.pointerLockElement === document.body);
+      if (isLocked){
+        pointerLockWarning = "";
+        pointerLockWarningLogged = false;
+      }
+      crosshair.style.display = isLocked ? "block" : "none";
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (!isLocked) return;
+      if (renderer.xr.isPresenting) return;
+      yawObject.rotation.y -= (e.movementX || 0) * 0.0022;
+      pitchObject.rotation.x -= (e.movementY || 0) * 0.0022;
+      pitchObject.rotation.x = Math.max(-PI_2, Math.min(PI_2, pitchObject.rotation.x));
+    });
+
+    // Desktop keys
+    const keys = { w:false, a:false, s:false, d:false, shift:false };
+    function onKey(e, down){
+      if(e.code==="KeyW") keys.w = down;
+      if(e.code==="KeyA") keys.a = down;
+      if(e.code==="KeyS") keys.s = down;
+      if(e.code==="KeyD") keys.d = down;
+      if(e.code==="ShiftLeft" || e.code==="ShiftRight") keys.shift = down;
+      if(down && !isLocked && e.code.startsWith("Arrow")){
+        if(e.code==="ArrowLeft") yawObject.rotation.y += 0.12;
+        if(e.code==="ArrowRight") yawObject.rotation.y -= 0.12;
+        if(e.code==="ArrowUp") pitchObject.rotation.x = clamp(pitchObject.rotation.x-0.08,-PI_2,PI_2);
+        if(e.code==="ArrowDown") pitchObject.rotation.x = clamp(pitchObject.rotation.x+0.08,-PI_2,PI_2);
+        e.preventDefault();
+      }
+      if(down && e.code==="KeyE" && !e.repeat) interact();
+      if(down && e.code==="KeyQ" && !e.repeat) reloadWeapon();
+      if(down && e.code==="KeyB" && !e.repeat) toggleBarricade();
+      if(down && e.code==="KeyU" && !e.repeat) upgradeWeapon();
+      if(down && e.code==="KeyF" && !e.repeat) refillAmmo();
+      if(down && e.code==="KeyR" && !e.repeat) resetEnvironment();
+      if(down && e.code==="KeyV" && !e.repeat) togglePlayerCamera();
+      if(down && !e.repeat && e.code==="Digit1") equipWeapon("bat");
+      if(down && !e.repeat && e.code==="Digit2") equipWeapon("pistol");
+      if(down && !e.repeat && e.code==="Digit3") equipWeapon("shotgun");
+      if(down && !e.repeat && e.code==="Digit4") equipWeapon("rifle");
+      if(down && !e.repeat && e.code==="Digit5") equipWeapon("launcher");
+      if(e.code==="Space") e.preventDefault();
+      if(down && e.code==="Space" && !e.repeat) jumpPlayer();
+    }
+    addEventListener("keydown", e => onKey(e, true));
+    addEventListener("keyup", e => onKey(e, false));
+
+    function clampInsideWorld(pos, radius=PLAYER_R){
+      const margin = radius + 0.02;
+      pos.x = clamp(pos.x, -WORLD_HALF_X + margin, WORLD_HALF_X - margin);
+      pos.z = clamp(pos.z, -WORLD_HALF_Z + margin, WORLD_HALF_Z - margin);
+    }
+
+    function moveWithCollisions(pos, delta, radius=PLAYER_R, ignoreCollider=null, bodyBottom=null, bodyTop=null){
+      const isPlayer = pos.y > PLAYER_Y * 0.5;
+      if (bodyBottom === null || bodyTop === null){
+        bodyBottom = isPlayer ? pos.y - PLAYER_Y : 0;
+        bodyTop = isPlayer ? pos.y + 0.12 : 2;
+      }
+      const next = pos.clone();
+
+      next.x += delta.x;
+      clampInsideWorld(next, radius);
+      for (const aabb of wallColliders){
+        if (aabb === ignoreCollider) continue;
+        if (isPlayer && aabb.barricade) continue;
+        if (aabb.minY !== undefined && (bodyTop <= aabb.minY || bodyBottom >= aabb.maxY)) continue;
+        if (circleIntersectsAABB(next.x, next.z, aabb, radius)){
+          if (delta.x > 0) next.x = aabb.minX - radius - 0.0005;
+          else if (delta.x < 0) next.x = aabb.maxX + radius + 0.0005;
+        }
+      }
+
+      next.z += delta.z;
+      clampInsideWorld(next, radius);
+      for (const aabb of wallColliders){
+        if (aabb === ignoreCollider) continue;
+        if (isPlayer && aabb.barricade) continue;
+        if (aabb.minY !== undefined && (bodyTop <= aabb.minY || bodyBottom >= aabb.maxY)) continue;
+        if (circleIntersectsAABB(next.x, next.z, aabb, radius)){
+          if (delta.z > 0) next.z = aabb.minZ - radius - 0.0005;
+          else if (delta.z < 0) next.z = aabb.maxZ + radius + 0.0005;
+        }
+      }
+
+      pos.copy(next);
+    }
+
+    function jumpPlayer(){
+      if (drivenVehicle || !playerGrounded) return;
+      playerVerticalVelocity = PLAYER_JUMP_SPEED;
+      playerGrounded = false;
+    }
+
+    function updatePlayerVertical(dt){
+      const position = yawObject.position;
+      const previousFeet = position.y - PLAYER_Y;
+      playerVerticalVelocity -= PLAYER_GRAVITY * dt;
+      const nextY = position.y + playerVerticalVelocity * dt;
+      const nextFeet = nextY - PLAYER_Y;
+      let landingHeight = 0;
+
+      if (playerVerticalVelocity <= 0){
+        for (const collider of wallColliders){
+          if (collider.maxY === undefined || collider.maxY <= landingHeight) continue;
+          if (previousFeet >= collider.maxY - 0.02 && nextFeet <= collider.maxY &&
+              circleIntersectsAABB(position.x, position.z, collider, PLAYER_R)){
+            landingHeight = collider.maxY;
+          }
+        }
+      }
+
+      if (nextFeet <= landingHeight){
+        position.y = landingHeight + PLAYER_Y;
+        playerVerticalVelocity = 0;
+        playerGrounded = true;
+      } else {
+        position.y = nextY;
+        playerGrounded = false;
+      }
+    }
+
+    function playerTouchesCivilian(x, z, bottom, top){
+      if (bottom >= 2 || top <= 0) return false;
+      return civilians.some(civilian => {
+        const dx = x - civilian.group.position.x;
+        const dz = z - civilian.group.position.z;
+        return dx*dx + dz*dz < (PLAYER_R + 0.42) ** 2;
+      });
+    }
+
+    function movePlayerWithCollisions(delta){
+      const position = yawObject.position;
+      const bottom = position.y - PLAYER_Y;
+      const top = position.y + 0.12;
+      const startX = position.x;
+      moveWithCollisions(position, new THREE.Vector3(delta.x,0,0), PLAYER_R, null, bottom, top);
+      if (playerTouchesCivilian(position.x, position.z, bottom, top)) position.x = startX;
+
+      const startZ = position.z;
+      moveWithCollisions(position, new THREE.Vector3(0,0,delta.z), PLAYER_R, null, bottom, top);
+      if (playerTouchesCivilian(position.x, position.z, bottom, top)) position.z = startZ;
+    }
+
+    function positionIsClear(pos, radius, ignoreCollider=null){
+      if (pos.x < -WORLD_HALF_X + radius || pos.x > WORLD_HALF_X - radius ||
+          pos.z < -WORLD_HALF_Z + radius || pos.z > WORLD_HALF_Z - radius) return false;
+      return !wallColliders.some(collider =>
+        collider !== ignoreCollider && circleIntersectsAABB(pos.x, pos.z, collider, radius)
+      );
+    }
+
+    function findNearestVehicle(maxDistance=8){
+      let nearest = null;
+      let nearestDistance = maxDistance;
+      for (const vehicle of vehicles){
+        const distance = yawObject.position.distanceTo(vehicle.group.position);
+        if (distance < nearestDistance){
+          nearest = vehicle;
+          nearestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+
+    function toggleVehicle(){
+      if (drivenVehicle){
+        const vehicle = drivenVehicle;
+        const yaw = vehicle.group.rotation.y;
+        const right = new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+        const forward = new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+        const exits = [
+          vehicle.group.position.clone().addScaledVector(right,2.9),
+          vehicle.group.position.clone().addScaledVector(right,-2.9),
+          vehicle.group.position.clone().addScaledVector(forward,3.2),
+          vehicle.group.position.clone().addScaledVector(forward,-3.2)
+        ];
+        const exit = exits.find(position => positionIsClear(position,PLAYER_R,vehicle.collider));
+        if (!exit){
+          hud.textContent = "No clear space to exit the car";
+          return;
+        }
+        drivenVehicle = null;
+        thirdPersonMode = false;
+        thirdPersonVehicleCamera = false;
+        camera.position.set(0,0,0);
+        vehicle.speed = 0;
+        pitchObject.position.set(0,0,0);
+        pitchObject.rotation.x = 0;
+        playerVerticalVelocity = 0;
+        playerGrounded = true;
+        yawObject.position.set(exit.x,PLAYER_Y,exit.z);
+        yawObject.rotation.y = yaw;
+        return;
+      }
+
+      const vehicle = findNearestVehicle();
+      if (!vehicle) return;
+      drivenVehicle = vehicle;
+      thirdPersonMode = false;
+      vehicle.speed = 0;
+      thirdPersonVehicleCamera = false;
+      playerVerticalVelocity = 0;
+      playerGrounded = true;
+      pitchObject.position.set(0,0,0);
+      pitchObject.rotation.x = 0;
+      camera.position.set(0,0,0);
+      yawObject.position.set(vehicle.group.position.x,1.4,vehicle.group.position.z);
+      yawObject.rotation.y = vehicle.group.rotation.y;
+    }
+
+    function updateDrivenVehicle(dt, controls=null){
+      if (!drivenVehicle) return;
+      const vehicle = drivenVehicle;
+      const throttle = controls ? clamp(controls.throttle,-1,1) :
+        (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
+      const steering = controls ? clamp(controls.steering,-1,1) :
+        (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+      const boost = controls ? controls.boost : keys.shift;
+
+      if (Math.abs(throttle) > 0.05) vehicle.speed += throttle*12*dt;
+      else vehicle.speed *= Math.exp(-1.5*dt);
+      vehicle.speed = clamp(vehicle.speed,-8,boost ? 30 : 21);
+      if (Math.abs(vehicle.speed) > 0.5){
+        const steerFactor = clamp(Math.abs(vehicle.speed)/5,0.2,1);
+        vehicle.group.rotation.y += steering*1.25*steerFactor*dt*Math.sign(vehicle.speed);
+      }
+
+      const forward = new THREE.Vector3(0,0,-1).applyAxisAngle(upVec,vehicle.group.rotation.y);
+      const movement = forward.multiplyScalar(vehicle.speed*dt);
+      const before = vehicle.group.position.clone();
+      const collision = moveVehicleWithCollisions(vehicle,movement);
+      vehicle.group.position.y = 0;
+
+      const pedestrianHit = collision.pedestrianHit;
+      if (pedestrianHit){
+        vehicle.speed = 0;
+        vehicle.impactTimer = 0.24;
+        vehicle.impactStrength = 0.65;
+        const away = pedestrianHit.group.position.clone().sub(vehicle.group.position);
+        away.y = 0;
+        if (away.lengthSq() < 0.001) away.set(-forward.x,0,-forward.z);
+        away.normalize();
+        staggerCivilian(pedestrianHit,away);
+      } else if (collision.hitObstacle || (movement.lengthSq() > 0.0001 &&
+          vehicle.group.position.distanceTo(before) < movement.length()*0.75)){
+        vehicle.speed = 0;
+        vehicle.impactTimer = 0.2;
+        vehicle.impactStrength = 0.35;
+      }
+      updateVehicleCollider(vehicle);
+      for (const wheel of vehicle.wheels) wheel.rotation.x += vehicle.speed*dt/0.39;
+      for (const wheel of vehicle.frontWheels) wheel.rotation.y = -steering*0.34;
+      vehicle.impactTimer = Math.max(0, vehicle.impactTimer-dt);
+      vehicle.body.rotation.x = vehicle.impactTimer > 0 ?
+        Math.sin(vehicle.impactTimer*28)*vehicle.impactStrength*0.035 : 0;
+      yawObject.position.set(vehicle.group.position.x,1.4,vehicle.group.position.z);
+      yawObject.rotation.y = vehicle.group.rotation.y;
+      const cameraTarget = thirdPersonVehicleCamera ?
+        new THREE.Vector3(0,2.1,7.2) : new THREE.Vector3(0,0,0);
+      pitchObject.position.lerp(cameraTarget,1-Math.exp(-8*dt));
+    }
+
+    function vehicleControlHint(){
+      if (drivenVehicle) return "Driving: WASD, Shift boost, V camera, E exit";
+      const door = nearestCollegeDoor();
+      if (door) return `E ${door.open ? "close" : "open"} ${door.label}`;
+      return "E interact";
+    }
+
+    // ---------------- Voxel blocks and civilian NPCs ----------------
+    const voxelBlocks = new Map();
+
+    function makePixelMaterial(baseColor, accentColors, seed, greenCap){
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 16, 16);
+      if (greenCap){
+        ctx.fillStyle = "#579b35";
+        ctx.fillRect(0, 0, 16, 4);
+      }
+      let state = seed;
+      for (let i=0; i<56; i++){
+        state = (state * 16807) % 2147483647;
+        const x = state % 16;
+        state = (state * 16807) % 2147483647;
+        const y = state % 16;
+        if (greenCap && y < 4) continue;
+        state = (state * 16807) % 2147483647;
+        ctx.fillStyle = accentColors[state % accentColors.length];
+        ctx.fillRect(x, y, 1, 1);
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      return new THREE.MeshStandardMaterial({ map:texture, roughness:1 });
+    }
+
+    const grassSideMaterial = makePixelMaterial("#80512f", ["#966039", "#70452a", "#579b35"], 43, true);
+    const grassTopMaterial = makePixelMaterial("#62ad3d", ["#76c44b", "#559a35", "#6db946"], 79, false);
+    const dirtMaterial = makePixelMaterial("#80512f", ["#966039", "#70452a", "#6c4228"], 109, false);
+    const stoneMaterial = makePixelMaterial("#777b82", ["#8b9098", "#62666d", "#9a9da2"], 151, false);
+    const voxelMaterials = {
+      grass: [grassSideMaterial, grassSideMaterial, grassTopMaterial, dirtMaterial, grassSideMaterial, grassSideMaterial],
+      stone: [stoneMaterial, stoneMaterial, stoneMaterial, stoneMaterial, stoneMaterial, stoneMaterial]
+    };
+
+    let citySeed = 84217;
+    function cityRandom(){
+      citySeed = (citySeed * 16807) % 2147483647;
+      return (citySeed - 1) / 2147483646;
+    }
+
+    const townPalette = [
+      { facade:"#cbb99c", roof:0x62584d },
+      { facade:"#d2c8b3", roof:0x53565a },
+      { facade:"#b8c5c1", roof:0x4e5e62 },
+      { facade:"#bd9278", roof:0x5b4b44 },
+      { facade:"#d7d0bd", roof:0x57534c },
+      { facade:"#bdaeb0", roof:0x59535c }
+    ];
+    const townBuildingMaterials = townPalette.map((style, index) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 32;
+      canvas.height = 32;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = style.facade;
+      ctx.fillRect(0, 0, 32, 32);
+      for (let y=8; y<30; y+=10){
+        for (let x=4; x<30; x+=9){
+          ctx.fillStyle = index % 2 ? "#52666b" : "#597078";
+          ctx.fillRect(x, y, 4, 5);
+          ctx.fillStyle = "#d4c7a8";
+          ctx.fillRect(x+1, y+5, 3, 1);
+        }
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      const facade = new THREE.MeshStandardMaterial({ map:texture, roughness:0.92, flatShading:true });
+      const roof = new THREE.MeshStandardMaterial({ color:style.roof, roughness:1, flatShading:true });
+      return [facade, facade, roof, facade, facade, facade];
+    });
+
+    function addTownBuilding(x, z, width, depth, height, styleIndex){
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(width, height, depth),
+        townBuildingMaterials[styleIndex % townBuildingMaterials.length]
+      );
+      mesh.position.set(x, height / 2, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.cityStructure = true;
+      registerDestructible(mesh);
+      pushColliderFromBox(x, z, width, depth, mesh);
+      return mesh;
+    }
+
+    const collegeWall = new THREE.MeshStandardMaterial({ color:0x929895, roughness:0.91, flatShading:true });
+    function applyWeatheredSurface(material, path, repeatX=1, repeatY=1) {
+      new THREE.TextureLoader().load(asset(path), texture => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(repeatX, repeatY);
+        texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        material.map = texture;
+        material.color.set(0xffffff);
+        material.flatShading = false;
+        material.needsUpdate = true;
+      }, undefined, error => console.warn("Surface texture unavailable", path, error));
+    }
+    applyWeatheredSurface(collegeWall, "assets/extras/dirty-leaking-concrete-wall/textures/btn_krnl_u1_v1_diffuse-denoise.jpeg");
+    const collegeRoof = new THREE.MeshStandardMaterial({ color:0x3e474b, roughness:0.8, metalness:0.12, flatShading:true });
+    const collegeGlass = new THREE.MeshStandardMaterial({
+      color:0x607a86, roughness:0.24, metalness:0.32,
+      emissive:0x18272d, emissiveIntensity:0.24
+    });
+    const collegeFrame = new THREE.MeshStandardMaterial({ color:0x343b3c, roughness:0.76, metalness:0.18 });
+    const collegeDoor = new THREE.MeshStandardMaterial({ color:0x242b2c, roughness:0.72, metalness:0.12 });
+    const collegeWindowFrameGeometry = new THREE.BoxGeometry(3.05,1.96,0.15);
+    const collegeWindowGlassGeometry = new THREE.BoxGeometry(2.78,1.68,0.17);
+    const collegeWindowMullionGeometry = new THREE.BoxGeometry(0.07,1.68,0.2);
+    const collegeWindowRailGeometry = new THREE.BoxGeometry(2.78,0.07,0.2);
+    const collegeSignCanvas = document.createElement("canvas");
+    collegeSignCanvas.width = 768;
+    collegeSignCanvas.height = 128;
+    const collegeSignContext = collegeSignCanvas.getContext("2d");
+    collegeSignContext.fillStyle = "#182329";
+    collegeSignContext.fillRect(0,0,768,128);
+    collegeSignContext.fillStyle = "#a9c2c8";
+    collegeSignContext.fillRect(14,14,740,4);
+    collegeSignContext.font = "600 38px system-ui, sans-serif";
+    collegeSignContext.textAlign = "center";
+    collegeSignContext.textBaseline = "middle";
+    collegeSignContext.fillText("NORTH DEVON COLLEGE  |  PETROC",384,72);
+    const collegeSignTexture = new THREE.CanvasTexture(collegeSignCanvas);
+    const collegeSignMaterial = new THREE.MeshStandardMaterial({
+      map:collegeSignTexture, roughness:0.48, metalness:0.16, emissive:0x26373e, emissiveIntensity:0.4
+    });
+
+    function addInteriorWall(x,z,width,depth,height){
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),collegeWall);
+      wall.position.set(x,height/2,z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      wall.userData.collegeInterior = true;
+      registerDestructible(wall);
+      pushColliderFromBox(x,z,width,depth,wall);
+      return wall;
+    }
+
+    function addSurvivalDoor(x,z,width=3.4,height=3.8){
+      const group = new THREE.Group();
+      group.position.set(x-width/2,0,z);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(width,height,0.2),collegeDoor);
+      panel.position.set(width/2,height/2,0);
+      panel.castShadow = true;
+      group.add(panel);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(width*0.52,height*0.32,0.05),collegeGlass);
+      glass.position.set(width/2,height*0.72,-0.13);
+      group.add(glass);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.55,0.08),collegeFrame);
+      handle.position.set(width-0.25,height*0.48,-0.16);
+      group.add(handle);
+      scene.add(group);
+      const collider = {
+        minX:x-width/2,maxX:x+width/2,minZ:z-0.14,maxZ:z+0.14,
+        minY:0,maxY:height,mesh:panel
+      };
+      wallColliders.push(collider);
+      resettableColliders.push(collider);
+      collegeDoors.push({
+        group,collider,position:new THREE.Vector3(x,0,z),
+        angle:0,target:0,open:false,label:"Main entrance",health:180,maxHealth:180,broken:false
+      });
+    }
+
+    function setCollegeDoorOpen(door,open){
+      door.open = open;
+      door.target = open ? -Math.PI/2 : 0;
+      const index = wallColliders.indexOf(door.collider);
+      if (open && index >= 0) wallColliders.splice(index,1);
+      if (!open && index < 0) wallColliders.push(door.collider);
+    }
+
+    function resetCollegeDoors(){
+      for (const door of collegeDoors){
+        door.open = false;
+        door.broken = false;
+        door.health = door.maxHealth;
+        door.angle = 0;
+        door.target = 0;
+        door.group.rotation.y = 0;
+        if (!wallColliders.includes(door.collider)) wallColliders.push(door.collider);
+      }
+    }
+
+    function updateCollegeDoors(dt){
+      for (const door of collegeDoors){
+        const difference = door.target-door.angle;
+        door.angle += clamp(difference,-dt*2.7,dt*2.7);
+        door.group.rotation.y = door.angle;
+      }
+    }
+
+    function nearestCollegeDoor(maxDistance=5.5){
+      let nearest = null;
+      let nearestDistance = maxDistance;
+      for (const door of collegeDoors){
+        const distance = yawObject.position.distanceTo(door.position);
+        if (distance < nearestDistance){
+          nearest = door;
+          nearestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+
+    function interact(){
+      const barricade = nearestBarricade(3.8);
+      if (barricade && barricade.built){
+        repairBarricade(barricade);
+        return;
+      }
+      if (mysteryBox && yawObject.position.distanceTo(mysteryBox.position) < 3.6){
+        openMysteryBox();
+        return;
+      }
+      const door = nearestCollegeDoor();
+      if (door){
+        if (door.broken){
+          showGameMessage("The entrance is broken open");
+          return;
+        }
+        setCollegeDoorOpen(door,!door.open);
+        showGameMessage(door.open ? "Main entrance open" : "Main entrance closed");
+        return;
+      }
+    }
+
+    function nearestBarricade(maxDistance=4.8){
+      let nearest = null;
+      let distance = maxDistance;
+      for (const barricade of barricades){
+        const candidateDistance = yawObject.position.distanceTo(barricade.position);
+        if (candidateDistance < distance){
+          nearest = barricade;
+          distance = candidateDistance;
+        }
+      }
+      return nearest;
+    }
+
+    function setBarricadeBuilt(barricade,built){
+      barricade.built = built;
+      barricade.group.visible = built;
+      const index = wallColliders.indexOf(barricade.collider);
+      if (built && index < 0) wallColliders.push(barricade.collider);
+      if (!built && index >= 0) wallColliders.splice(index,1);
+    }
+
+    function toggleBarricade(){
+      if (!survival.started || survival.gameOver) return;
+      const barricade = nearestBarricade();
+      if (!barricade){
+        showGameMessage("Move to the main entrance to barricade it");
+        return;
+      }
+      if (barricade.built){
+        setBarricadeBuilt(barricade,false);
+        barricade.health = barricade.maxHealth;
+        barricade.lastWarningHealth = barricade.maxHealth;
+        showGameMessage("Entrance barricade removed");
+        return;
+      }
+      const cost = 75;
+      if (survival.coins < cost){
+        showGameMessage(`Barricades cost ${cost} coins`);
+        return;
+      }
+      survival.coins -= cost;
+      barricade.health = barricade.maxHealth;
+      barricade.lastWarningHealth = barricade.maxHealth;
+      setBarricadeBuilt(barricade,true);
+      showGameMessage("Entrance barricaded");
+    }
+
+    function repairBarricade(barricade){
+      if (barricade.health >= barricade.maxHealth){
+        showGameMessage("Barricade is intact");
+        return;
+      }
+      const cost = 30;
+      if (survival.coins < cost){
+        showGameMessage(`Repair costs ${cost} coins`);
+        return;
+      }
+      survival.coins -= cost;
+      barricade.health = Math.min(barricade.maxHealth,barricade.health+40);
+      barricade.lastWarningHealth = barricade.health;
+      setBarricadeBuilt(barricade,true);
+      showGameMessage(`Barricade repaired: ${Math.ceil(barricade.health)}%`);
+    }
+
+    function damageBarricade(barricade,damage){
+      if (!barricade.built) return;
+      barricade.health = Math.max(0,barricade.health-damage);
+      if (barricade.health === 0){
+        setBarricadeBuilt(barricade,false);
+        showGameMessage("Entrance barricade broken");
+      } else if (barricade.health <= barricade.lastWarningHealth-36){
+        barricade.lastWarningHealth = barricade.health;
+        showGameMessage(`Barricade taking damage: ${Math.ceil(barricade.health)} remaining`);
+      }
+    }
+
+    function addCollegeBuilding(x,z,width,depth,height,floors,enterable=false){
+      let building = null;
+      if (enterable){
+        const frontZ = z-depth/2;
+        const backZ = z+depth/2;
+        const sideThickness = 0.48;
+        const doorWidth = 3.4;
+        const frontSegmentWidth = (width-doorWidth)/2;
+        addInteriorWall(x-frontSegmentWidth/2-doorWidth/2,frontZ,frontSegmentWidth,sideThickness,height);
+        addInteriorWall(x+frontSegmentWidth/2+doorWidth/2,frontZ,frontSegmentWidth,sideThickness,height);
+        addInteriorWall(x,backZ,width,sideThickness,height);
+        addInteriorWall(x-width/2,z,sideThickness,depth,height);
+        addInteriorWall(x+width/2,z,sideThickness,depth,height);
+
+        const floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(width-1,depth-1),
+          new THREE.MeshStandardMaterial({ color:0x565a58, roughness:0.72, metalness:0.04 })
+        );
+        floor.rotation.x = -Math.PI/2;
+        floor.position.set(x,0.06,z);
+        floor.receiveShadow = true;
+        scene.add(floor);
+        const ceiling = new THREE.Mesh(
+          new THREE.BoxGeometry(width,0.28,depth),
+          collegeRoof
+        );
+        ceiling.position.set(x,height,z);
+        ceiling.receiveShadow = true;
+        scene.add(ceiling);
+
+        const corridorHalf = 2.25;
+        const partitionStart = frontZ+1.5;
+        const partitionEnd = backZ-1.5;
+        const doorCenters = [z-5.2,z+5.2];
+        for (const side of [-1,1]){
+          let cursor = partitionStart;
+          for (const center of doorCenters){
+            const end = center-0.9;
+            if (end>cursor) addInteriorWall(x+side*corridorHalf,(cursor+end)/2,0.24,end-cursor,height);
+            cursor = center+0.9;
+          }
+          if (partitionEnd>cursor){
+            addInteriorWall(x+side*corridorHalf,(cursor+partitionEnd)/2,0.24,partitionEnd-cursor,height);
+          }
+        }
+        for (const crossZ of [z-1.2,z+1.2]){
+          const sideRoomWidth = width/2-corridorHalf-0.25;
+          addInteriorWall(x-width/4-corridorHalf/2,crossZ,sideRoomWidth,0.2,height);
+          addInteriorWall(x+width/4+corridorHalf/2,crossZ,sideRoomWidth,0.2,height);
+        }
+
+        const deskMaterial = new THREE.MeshStandardMaterial({ color:0x514b43, roughness:0.82 });
+        const metalFurniture = new THREE.MeshStandardMaterial({ color:0x333b3d, roughness:0.58, metalness:0.36 });
+        const computerMaterial = new THREE.MeshStandardMaterial({ color:0x171d20, roughness:0.65 });
+        for (const side of [-1,1]){
+          for (let row=0; row<2; row++){
+            for (let column=0; column<3; column++){
+              const deskX = x+side*(corridorHalf+5.2+column*3.1);
+              const deskZ = z-7+row*7;
+              const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4,0.16,1.35),deskMaterial);
+              desk.position.set(deskX,0.92,deskZ);
+              desk.castShadow = true;
+              scene.add(desk);
+              pushColliderFromBox(deskX,deskZ,2.4,1.35,desk);
+              for (const legX of [-1,1]){
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.86,0.12),metalFurniture);
+                leg.position.set(deskX+legX*1.02,0.44,deskZ);
+                scene.add(leg);
+              }
+              const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.78,0.55,0.12),computerMaterial);
+              monitor.position.set(deskX,1.28,deskZ-0.35);
+              monitor.castShadow = true;
+              scene.add(monitor);
+            }
+          }
+        }
+        const fixtureMaterial = new THREE.MeshStandardMaterial({
+          color:0xd9e1d5,emissive:0x8caa91,emissiveIntensity:1.15,roughness:0.7
+        });
+        for (const lightZ of [z-8,z,z+8]){
+          const fixture = new THREE.Mesh(new THREE.BoxGeometry(2.8,0.12,0.38),fixtureMaterial);
+          fixture.position.set(x,height-0.28,lightZ);
+          scene.add(fixture);
+          const interiorLight = new THREE.PointLight(0xd0d5c7,8,30,2);
+          interiorLight.position.set(x, height-1.1, lightZ);
+          scene.add(interiorLight);
+        }
+        addSurvivalDoor(x,frontZ-0.16,doorWidth,3.8);
+      } else {
+        building = addTownBuilding(x,z,width,depth,height,0);
+        building.material = [collegeWall,collegeWall,collegeRoof,collegeWall,collegeWall,collegeWall];
+        building.userData.collegeBuilding = true;
+      }
+
+      const addWindow = (windowX,windowY,windowZ,rotationY=0) => {
+        const frame = new THREE.Mesh(collegeWindowFrameGeometry,collegeFrame);
+        const glass = new THREE.Mesh(collegeWindowGlassGeometry,collegeGlass);
+        const mullion = new THREE.Mesh(collegeWindowMullionGeometry,collegeFrame);
+        const rail = new THREE.Mesh(collegeWindowRailGeometry,collegeFrame);
+        for (const part of [frame,glass,mullion,rail]){
+          part.position.set(windowX,windowY,windowZ);
+          part.rotation.y = rotationY;
+          part.castShadow = true;
+          part.receiveShadow = true;
+          scene.add(part);
+        }
+      };
+
+      const floorHeight = (height-1.2)/floors;
+      const windowRows = Math.max(1,Math.floor((depth-5)/4.3));
+      const frontColumns = Math.max(2,Math.floor((width-5)/6));
+      for (let floor=0; floor<floors; floor++){
+        const y = 2.25 + floor*floorHeight;
+        for (let column=0; column<frontColumns; column++){
+          const windowX = x+(column-(frontColumns-1)/2)*(width-7)/(frontColumns-1);
+          if (floor===0 && Math.abs(windowX-x)<3.2) continue;
+          addWindow(windowX,y,z-depth/2-0.09);
+          addWindow(windowX,y,z+depth/2+0.09,Math.PI);
+        }
+        const sideColumns = Math.max(1,windowRows);
+        for (let column=0; column<sideColumns; column++){
+          const windowZ = z+(column-(sideColumns-1)/2)*(depth-5)/Math.max(1,sideColumns-1);
+          addWindow(x-width/2-0.09,y,windowZ,-Math.PI/2);
+          addWindow(x+width/2+0.09,y,windowZ,Math.PI/2);
+        }
+      }
+
+      const frontZ = z-depth/2-0.14;
+      if (!enterable){
+        const door = new THREE.Mesh(new THREE.BoxGeometry(3.1,3.75,0.22),collegeDoor);
+        door.position.set(x,1.88,frontZ);
+        door.castShadow = true;
+        scene.add(door);
+        const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.7,1.35,0.05),collegeGlass);
+        doorGlass.position.set(x,2.65,frontZ-0.14);
+        scene.add(doorGlass);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.58,0.08),collegeFrame);
+        handle.position.set(x+1.15,1.9,frontZ-0.17);
+        scene.add(handle);
+      }
+
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.5,0.22,1.35),collegeRoof);
+      canopy.position.set(x,3.95,z-depth/2-0.76);
+      canopy.castShadow = true;
+      canopy.receiveShadow = true;
+      scene.add(canopy);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(Math.min(width-4,24),1.45,0.2),collegeSignMaterial);
+      sign.position.set(x,height-1.25,z-depth/2-0.15);
+      sign.castShadow = true;
+      scene.add(sign);
+
+      if (!enterable){
+        const foundation = new THREE.Mesh(new THREE.BoxGeometry(width+0.6,0.55,depth+0.6),collegeFrame);
+        foundation.position.set(x,0.28,z);
+        foundation.receiveShadow = true;
+        scene.add(foundation);
+      }
+      return building;
+    }
+
+    function createMuddyGroundTexture(){
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#39413b";
+      ctx.fillRect(0,0,256,256);
+      const tones = ["#303a36","#465049","#50524a","#282f2e","#64645a"];
+      for (let i=0; i<36; i++){
+        ctx.globalAlpha = 0.08+Math.random()*0.13;
+        ctx.fillStyle = tones[Math.floor(Math.random()*tones.length)];
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.random()*256,Math.random()*256,12+Math.random()*30,5+Math.random()*15,
+          Math.random()*Math.PI,0,Math.PI*2
+        );
+        ctx.fill();
+      }
+      for (let i=0; i<1800; i++){
+        const x = Math.random()*256;
+        const y = Math.random()*256;
+        const radius = 0.5+Math.random()*4.5;
+        ctx.globalAlpha = 0.08+Math.random()*0.22;
+        ctx.fillStyle = tones[Math.floor(Math.random()*tones.length)];
+        ctx.beginPath();
+        ctx.ellipse(x,y,radius*1.7,radius,Math.random()*Math.PI,0,Math.PI*2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set((WORLD_HALF_X*2+300)/32,(WORLD_HALF_Z*2+300)/32);
+      texture.anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      return texture;
+    }
+
+    const puddleMaterial = new THREE.MeshStandardMaterial({
+      color:0x27343b, roughness:0.12, metalness:0.52, transparent:true, opacity:0.72
+    });
+    function addPuddle(x,z,width,depth,rotation=0){
+      const puddle = new THREE.Mesh(new THREE.CircleGeometry(1,20),puddleMaterial);
+      puddle.rotation.x = -Math.PI/2;
+      puddle.rotation.z = rotation;
+      puddle.position.set(x,0.045,z);
+      puddle.scale.set(width,depth,1);
+      puddle.receiveShadow = true;
+      scene.add(puddle);
+    }
+
+    function addRoad(points, width, material, y=0.035){
+      for (let i=1; i<points.length; i++){
+        const start = points[i-1];
+        const end = points[i];
+        const dx = end.x - start.x;
+        const dz = end.z - start.z;
+        const length = Math.sqrt(dx*dx + dz*dz);
+        if (length > 8) driveSegments.push({ start:start.clone(), end:end.clone(), width, length });
+        const segment = new THREE.Mesh(new THREE.BoxGeometry(length, 0.08, width), material);
+        segment.position.set((start.x + end.x) / 2, y, (start.z + end.z) / 2);
+        segment.rotation.y = -Math.atan2(dz, dx);
+        segment.receiveShadow = true;
+        scene.add(segment);
+      }
+    }
+
+    function addParkingLot(center, columns, rows, spaceWidth=3.2, spaceLength=6.4){
+      const width = columns * spaceWidth;
+      const depth = rows * spaceLength;
+      const asphalt = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, depth),
+        new THREE.MeshStandardMaterial({ color:0x454b4d, roughness:0.34, metalness:0.15 })
+      );
+      asphalt.rotation.x = -Math.PI/2;
+      asphalt.position.set(center.x, 0.025, center.z);
+      asphalt.receiveShadow = true;
+      scene.add(asphalt);
+
+      const paint = new THREE.MeshStandardMaterial({ color:0xe6e1ca, roughness:1 });
+      for (let column=0; column<=columns; column++){
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, depth), paint);
+        stripe.position.set(center.x + (column-columns/2)*spaceWidth, 0.05, center.z);
+        scene.add(stripe);
+      }
+      for (let row=0; row<=rows; row++){
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(width, 0.025, 0.1), paint);
+        stripe.position.set(center.x, 0.05, center.z + (row-rows/2)*spaceLength);
+        scene.add(stripe);
+      }
+      for (let row=0; row<rows; row++){
+        for (let column=0; column<columns; column++){
+          parkingSpots.push({
+            position:new THREE.Vector3(
+              center.x + (column-(columns-1)/2)*spaceWidth,
+              0,
+              center.z + (row-(rows-1)/2)*spaceLength
+            ),
+            yaw:0
+          });
+        }
+      }
+    }
+
+    const treeBarkMaterial = new THREE.MeshStandardMaterial({ color:0x403b33, roughness:1, flatShading:true });
+    const treeCanopyMaterials = [
+      new THREE.MeshStandardMaterial({ color:0x34433d, roughness:1, flatShading:true }),
+      new THREE.MeshStandardMaterial({ color:0x435047, roughness:1, flatShading:true }),
+      new THREE.MeshStandardMaterial({ color:0x293a35, roughness:1, flatShading:true })
+    ];
+    function addTree(x, z, scale=1){
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.2*scale,0.38*scale,3.8*scale,8),
+        treeBarkMaterial
+      );
+      trunk.position.set(x,1.9*scale,z);
+      trunk.castShadow = true;
+      scene.add(trunk);
+      for (let tier=0; tier<3; tier++){
+        const radius = (2.1-tier*0.42)*scale;
+        const height = (3.4-tier*0.18)*scale;
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(radius,height,7,1),
+          treeCanopyMaterials[Math.floor(cityRandom()*treeCanopyMaterials.length)]
+        );
+        crown.position.set(x,(3.2+tier*1.35)*scale,z);
+        crown.castShadow = true;
+        crown.receiveShadow = true;
+        scene.add(crown);
+      }
+    }
+
+    function addTownLabel(text, position){
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 96;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "rgba(10,18,28,0.78)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "bold 42px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f4f0dc";
+      ctx.fillText(text, canvas.width/2, canvas.height/2);
+      const texture = new THREE.CanvasTexture(canvas);
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map:texture, transparent:true, depthWrite:false }));
+      label.position.copy(position);
+      label.scale.set(34, 6.4, 1);
+      scene.add(label);
+    }
+
+    function addDistrict(center, columns, rows, spacingX, spacingZ, styleOffset, buildingScale=1){
+      for (let row=0; row<rows; row++){
+        for (let col=0; col<columns; col++){
+          if (cityRandom() < 0.12) continue;
+          const x = center.x + (col - (columns-1)/2) * spacingX + (cityRandom()-0.5) * 5;
+          const z = center.z + (row - (rows-1)/2) * spacingZ + (cityRandom()-0.5) * 5;
+          const width = (11 + cityRandom()*7) * buildingScale;
+          const depth = (9 + cityRandom()*6) * buildingScale;
+          const height = (5 + cityRandom()*8) * buildingScale;
+          addTownBuilding(x, z, width, depth, height, styleOffset + Math.floor(cityRandom()*townPalette.length));
+        }
+      }
+    }
+
+    function buildBarnstapleWorld(){
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(WORLD_HALF_X*2 + 300, WORLD_HALF_Z*2 + 300),
+        new THREE.MeshStandardMaterial({
+          map:createMuddyGroundTexture(), color:0xffffff, roughness:0.46, metalness:0.12
+        })
+      );
+      ground.rotation.x = -Math.PI/2;
+      ground.position.y = -0.035;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const roadMaterial = new THREE.MeshStandardMaterial({ color:0x3a4141, roughness:0.3, metalness:0.17 });
+      const mainRoadMaterial = new THREE.MeshStandardMaterial({ color:0x30383a, roughness:0.28, metalness:0.19 });
+      const bridgeMaterial = new THREE.MeshStandardMaterial({ color:0x565a59, roughness:0.34, metalness:0.12 });
+      const riverMaterial = new THREE.MeshStandardMaterial({ color:0x397d91, roughness:0.35, metalness:0.08 });
+      const parkMaterial = new THREE.MeshStandardMaterial({ color:0x647d4d, roughness:1 });
+      const campus = geoToWorld(51.0722176, -4.0686027);
+      const station = geoToWorld(51.0740187, -4.0635039);
+      const townCentre = geoToWorld(51.0783633, -4.0582024);
+      const longBridge = geoToWorld(51.0775232, -4.0600946);
+      const tawBridge = geoToWorld(51.0795354, -4.0705914);
+      const hospital = geoToWorld(51.0916875, -4.0506732);
+      const point = (lat, lon) => geoToWorld(lat, lon);
+
+      const riverPoints = [
+        point(51.0815, -4.0820),
+        point(51.0813, -4.0760),
+        tawBridge,
+        longBridge,
+        point(51.0767, -4.0540),
+        point(51.0750, -4.0450),
+        point(51.0725, -4.0380)
+      ];
+      for (let i=1; i<riverPoints.length; i++){
+        const a = riverPoints[i-1];
+        const b = riverPoints[i];
+        const dx = b.x-a.x;
+        const dz = b.z-a.z;
+        const length = Math.sqrt(dx*dx + dz*dz);
+        const water = new THREE.Mesh(new THREE.BoxGeometry(length, 0.12, 150), riverMaterial);
+        water.position.set((a.x+b.x)/2, -0.02, (a.z+b.z)/2);
+        water.rotation.y = -Math.atan2(dz, dx);
+        scene.add(water);
+      }
+
+      addRoad([
+        point(51.0690,-4.0780), point(51.0710,-4.0730), point(51.0730,-4.0705),
+        point(51.0760,-4.0700), tawBridge, point(51.0820,-4.0710),
+        point(51.0870,-4.0720), point(51.0940,-4.0720)
+      ], 15, mainRoadMaterial);
+      addRoad([
+        point(51.0710,-4.0690), campus, point(51.0734,-4.0660),
+        new THREE.Vector3(station.x-45,0,station.z-30),
+        new THREE.Vector3(station.x+45,0,station.z-30),
+        point(51.0760,-4.0610), longBridge, townCentre
+      ], 10, roadMaterial);
+      addRoad([
+        point(51.0770,-4.0740), tawBridge, point(51.0790,-4.0660),
+        point(51.0780,-4.0620), point(51.0784,-4.0582)
+      ], 13, mainRoadMaterial, 0.28);
+      addRoad([
+        point(51.07888,-4.05955), point(51.07912,-4.05915),
+        point(51.07980,-4.05992), point(51.08064,-4.06045),
+        point(51.08199,-4.06135)
+      ], 7, roadMaterial);
+      addRoad([
+        point(51.07888,-4.05873), point(51.07947,-4.05831),
+        point(51.08084,-4.05833), point(51.08232,-4.05942)
+      ], 7, roadMaterial);
+      addRoad([
+        point(51.07866,-4.05551), point(51.07894,-4.05606),
+        point(51.07950,-4.05667), point(51.08001,-4.05746)
+      ], 7, roadMaterial);
+      addRoad([
+        townCentre, point(51.0804,-4.0540), point(51.0820,-4.0510),
+        point(51.0840,-4.0505), new THREE.Vector3(hospital.x,0,hospital.z-55)
+      ], 12, mainRoadMaterial);
+      addRoad([
+        point(51.0690,-4.0740), point(51.0670,-4.0670), point(51.0670,-4.0580),
+        point(51.0690,-4.0520), point(51.0720,-4.0480)
+      ], 8, roadMaterial);
+
+      const townStreetsX = [-171, -133, -95, -57, -19, 19, 57, 95, 133, 171];
+      const townStreetsZ = [-119, -85, -51, -17, 17, 51, 85, 119];
+      for (const dx of townStreetsX){
+        addRoad([
+          new THREE.Vector3(townCentre.x+dx,0,townCentre.z-130),
+          new THREE.Vector3(townCentre.x+dx+10,0,townCentre.z+150)
+        ], 5, roadMaterial);
+      }
+      for (const dz of townStreetsZ){
+        addRoad([
+          new THREE.Vector3(townCentre.x-200,0,townCentre.z+dz),
+          new THREE.Vector3(townCentre.x+200,0,townCentre.z+dz+8)
+        ], 5, roadMaterial);
+      }
+
+      const longBridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(190, 0.16, 16), bridgeMaterial);
+      longBridgeDeck.position.set(longBridge.x, 0.1, longBridge.z);
+      longBridgeDeck.rotation.y = -1.2;
+      scene.add(longBridgeDeck);
+      const tawBridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(130, 0.16, 17), bridgeMaterial);
+      tawBridgeDeck.position.set(tawBridge.x, 0.31, tawBridge.z);
+      tawBridgeDeck.rotation.y = -0.86;
+      scene.add(tawBridgeDeck);
+
+      function addPark(center, width, depth, treeCount){
+        const lawn = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), parkMaterial);
+        lawn.rotation.x = -Math.PI/2;
+        lawn.position.set(center.x, 0.01, center.z);
+        scene.add(lawn);
+        for (let i=0; i<treeCount; i++){
+          addTree(center.x + (cityRandom()-0.5)*width*0.82,
+            center.z + (cityRandom()-0.5)*depth*0.82, 0.8 + cityRandom()*0.5);
+        }
+      }
+
+      addPark(new THREE.Vector3(townCentre.x-170,0,townCentre.z-85), 85, 65, 12);
+      addPark(new THREE.Vector3(-180,0,-250), 160, 120, 18);
+      addParkingLot(new THREE.Vector3(0,0,-25), 4, 2);
+      addParkingLot(new THREE.Vector3(-20,0,-47), 6, 2);
+      addParkingLot(new THREE.Vector3(station.x+48,0,station.z-45), 6, 2);
+      addParkingLot(new THREE.Vector3(hospital.x+72,0,hospital.z-45), 8, 2);
+
+      addCollegeBuilding(campus.x-27,campus.z+9,52,26,12,3);
+      addCollegeBuilding(campus.x+24,campus.z+24,32,18,8,2);
+      addCollegeBuilding(campus.x+30,campus.z-14,24,16,7,2);
+      const campusTrees = [
+        [-82,43,1.1],[-69,2,0.92],[-82,-43,1.1],
+        [78,50,1.1],[83,12,1.05],[76,-42,1],
+        [-74,-83,1.05],[-44,-91,1.2],[28,-90,1.05],[70,-73,1.1],
+        [-78,74,1.2],[72,83,1.25]
+      ];
+      for (const [dx,dz,scale] of campusTrees) addTree(campus.x+dx,campus.z+dz,scale);
+      const campusPuddles = [
+        [-55,-37,4.4,1.6,-0.2],[-38,-30,2.4,1.2,0.45],[-8,-39,3.8,1.5,0.1],
+        [28,-48,4.6,1.5,-0.5],[58,-34,3.2,1.3,0.35],
+        [-66,42,3.8,1.4,0.7],[64,48,3.4,1.6,-0.3],[6,49,2.6,1.1,0.25]
+      ];
+      for (const [dx,dz,width,depth,rotation] of campusPuddles){
+        addPuddle(campus.x+dx,campus.z+dz,width,depth,rotation);
+      }
+      addTownBuilding(station.x, station.z, 42, 20, 9, 3);
+      addTownLabel("Barnstaple Station", new THREE.Vector3(station.x, 15, station.z));
+      addTownBuilding(hospital.x, hospital.z, 72, 34, 22, 2);
+      addTownBuilding(hospital.x-52, hospital.z-22, 34, 22, 12, 1);
+      addTownBuilding(hospital.x+52, hospital.z+24, 32, 20, 10, 4);
+      addTownLabel("North Devon District Hospital", new THREE.Vector3(hospital.x, 30, hospital.z));
+
+      addDistrict(new THREE.Vector3(townCentre.x,0,townCentre.z), 11, 9, 38, 34, 0, 1);
+      addDistrict(point(51.0820,-4.0610), 7, 6, 48, 42, 1, 0.88);
+      addDistrict(point(51.0780,-4.0490), 7, 6, 52, 44, 2, 0.9);
+      addDistrict(point(51.0680,-4.0650), 6, 5, 58, 52, 3, 0.78);
+      addDistrict(point(51.0800,-4.0790), 5, 5, 62, 52, 4, 0.82);
+      addDistrict(point(51.0860,-4.0640), 6, 5, 56, 48, 5, 0.84);
+
+      addTownLabel("Barnstaple", new THREE.Vector3(townCentre.x, 36, townCentre.z+90));
+      addTownLabel("Pilton", point(51.0820,-4.0610).add(new THREE.Vector3(0,28,0)));
+      addTownLabel("River Taw", point(51.0780,-4.0660).add(new THREE.Vector3(0,10,0)));
+    }
+
+    function buildSurvivalCampus(){
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(WORLD_HALF_X*2+40,WORLD_HALF_Z*2+40),
+        new THREE.MeshStandardMaterial({
+          map:createMuddyGroundTexture(), roughness:0.43, metalness:0.14
+        })
+      );
+      ground.rotation.x = -Math.PI/2;
+      ground.position.y = -0.035;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const asphalt = new THREE.MeshStandardMaterial({ color:0x303738, roughness:0.28, metalness:0.2 });
+      const concrete = new THREE.MeshStandardMaterial({ color:0x555b59, roughness:0.56, metalness:0.08 });
+      applyWeatheredSurface(concrete, "assets/extras/cement-floor-with-leaves-scan/textures/suelo_u1_v1_4.jpg", 2, 2);
+      const roadMarking = new THREE.MeshStandardMaterial({ color:0x8c8a7f, roughness:0.78 });
+      const path = new THREE.Mesh(new THREE.PlaneGeometry(90,18),concrete);
+      path.rotation.x = -Math.PI/2;
+      path.position.set(0,0.015,-8);
+      path.receiveShadow = true;
+      scene.add(path);
+      addRoad([
+        new THREE.Vector3(-170,0,-112),
+        new THREE.Vector3(-70,0,-106),
+        new THREE.Vector3(75,0,-108),
+        new THREE.Vector3(170,0,-105)
+      ],11,asphalt,0.025);
+      addRoad([
+        new THREE.Vector3(105,0,-105),
+        new THREE.Vector3(110,0,-25),
+        new THREE.Vector3(105,0,55),
+        new THREE.Vector3(105,0,140)
+      ],8,asphalt,0.025);
+      addParkingLot(new THREE.Vector3(-115,0,-112),10,4,3.2,6.4);
+
+      const campusBuildings = [
+        [0,12,70,30,12,3,true],
+        [82,25,58,30,9,2,false],
+        [82,-50,54,30,9,2,false],
+        [-78,-50,52,30,9,2,false]
+      ];
+      for (const [x,z,width,depth,height,floors,enterable] of campusBuildings){
+        addCollegeBuilding(x,z,width,depth,height,floors,enterable);
+      }
+
+      const fenceMaterial = new THREE.MeshStandardMaterial({ color:0x394244, roughness:0.72, metalness:0.42 });
+      for (const z of [-205,205]){
+        for (let x=-220; x<220; x+=18){
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(17,1.35,0.12),fenceMaterial);
+          panel.position.set(x,0.68,z);
+          panel.castShadow = true;
+          scene.add(panel);
+          pushColliderFromBox(x,z,17,0.12,panel);
+        }
+      }
+      for (const x of [-225,225]){
+        for (let z=-190; z<190; z+=18){
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12,1.35,17),fenceMaterial);
+          panel.position.set(x,0.68,z);
+          panel.castShadow = true;
+          scene.add(panel);
+          pushColliderFromBox(x,z,0.12,17,panel);
+        }
+      }
+
+      const campusTrees = [
+        [-175,-165,1.45],[-148,-38,1.15],[-175,72,1.3],[-135,155,1.2],
+        [-88,148,1.05],[5,158,1.25],[92,165,1.35],[170,145,1.25],
+        [180,75,1.35],[174,-18,1.2],[165,-160,1.5],[95,-172,1.1],
+        [5,-185,1.4],[-90,-174,1.25],[-170,12,1.3],[90,78,1.05]
+      ];
+      for (const [x,z,scale] of campusTrees) addTree(x,z,scale);
+
+      const campusPuddles = [
+        [-68,-12,4.2,1.7,-0.2],[-7,-18,2.4,1.1,0.5],[75,-13,4.8,1.5,0.2],
+        [-80,68,3.1,1.4,0.7],[10,70,3.7,1.5,-0.35],[83,73,4,1.7,0.4],
+        [-148,-90,5.2,2,0.1],[-98,-143,3.4,1.4,-0.4],[94,-87,4,1.6,0.3]
+      ];
+      for (const [x,z,width,depth,rotation] of campusPuddles){
+        addPuddle(x,z,width,depth,rotation);
+      }
+
+      const lampPostMaterial = new THREE.MeshStandardMaterial({ color:0x30383a, roughness:0.6, metalness:0.46 });
+      const lampBulbMaterial = new THREE.MeshStandardMaterial({
+        color:0xc2c8b7, emissive:0xd9c993, emissiveIntensity:0.55, roughness:0.32
+      });
+      for (const [x,z] of [[-90,-80],[0,-83],[92,-75],[-104,76],[100,77]]){
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.18,7.2,8),lampPostMaterial);
+        pole.position.set(x,3.6,z);
+        pole.castShadow = true;
+        scene.add(pole);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.22,0.42),lampBulbMaterial);
+        head.position.set(x,7.2,z);
+        scene.add(head);
+        const light = new THREE.PointLight(0xc0c9cd,0.45,22,2);
+        light.position.set(x,6.8,z);
+        scene.add(light);
+      }
+
+      const debrisMaterials = [
+        new THREE.MeshStandardMaterial({ color:0x454947, roughness:0.95 }),
+        new THREE.MeshStandardMaterial({ color:0x5c5144, roughness:0.98 }),
+        new THREE.MeshStandardMaterial({ color:0x777a72, roughness:0.9 })
+      ];
+      for (let i=0; i<36; i++){
+        const x = (Math.random()-0.5)*150;
+        const z = (Math.random()-0.5)*150;
+        const blocked = wallColliders.some(c =>
+          x>c.minX-2 && x<c.maxX+2 && z>c.minZ-2 && z<c.maxZ+2
+        );
+        if (blocked || Math.hypot(x,z)<13) continue;
+        const debris = new THREE.Mesh(
+          new THREE.BoxGeometry(0.25+Math.random()*1.1,0.08+Math.random()*0.22,0.3+Math.random()*0.8),
+          debrisMaterials[Math.floor(Math.random()*debrisMaterials.length)]
+        );
+        debris.position.set(x,0.05,z);
+        debris.rotation.y = Math.random()*Math.PI;
+        debris.rotation.z = (Math.random()-0.5)*0.4;
+        debris.castShadow = true;
+        scene.add(debris);
+      }
+    }
+
+    const vehiclePaint = new THREE.MeshStandardMaterial({ color:0xffffff, metalness:0.18, roughness:0.58, flatShading:true });
+    const vehicleGlass = new THREE.MeshStandardMaterial({
+      color:0x7797a2, metalness:0.1, roughness:0.35, flatShading:true,
+      transparent:true, opacity:0.78, side:THREE.DoubleSide
+    });
+    const vehicleRubber = new THREE.MeshStandardMaterial({ color:0x24272b, roughness:1, flatShading:true });
+    const vehicleLamp = new THREE.MeshStandardMaterial({ color:0xf6e8aa, emissive:0x665a32, roughness:0.45 });
+    const vehicleTailLamp = new THREE.MeshStandardMaterial({ color:0xa5362e, emissive:0x35100d, roughness:0.55 });
+    const vehicleGeometries = {
+      body:new THREE.BoxGeometry(2.2,0.68,4.2),
+      roof:new THREE.BoxGeometry(1.78,0.18,2.2),
+      pillar:new THREE.BoxGeometry(0.13,0.62,0.13),
+      window:new THREE.PlaneGeometry(1.55,0.46),
+      wheel:new THREE.CylinderGeometry(0.39,0.39,0.26,10),
+      lamp:new THREE.BoxGeometry(0.32,0.18,0.08),
+      bumper:new THREE.BoxGeometry(2.12,0.16,0.16)
+    };
+    const steeringWheelGeometry = new THREE.TorusGeometry(0.18,0.025,6,12);
+
+    function updateVehicleCollider(vehicle){
+      const yaw = vehicle.group.rotation.y;
+      const halfX = Math.abs(Math.cos(yaw))*1.1 + Math.abs(Math.sin(yaw))*2.1;
+      const halfZ = Math.abs(Math.sin(yaw))*1.1 + Math.abs(Math.cos(yaw))*2.1;
+      vehicle.collider.minX = vehicle.group.position.x-halfX;
+      vehicle.collider.maxX = vehicle.group.position.x+halfX;
+      vehicle.collider.minZ = vehicle.group.position.z-halfZ;
+      vehicle.collider.maxZ = vehicle.group.position.z+halfZ;
+      vehicle.collider.minY = 0;
+      vehicle.collider.maxY = 2.2;
+    }
+
+    function vehicleOverlapsCollider(vehicle, other){
+      if (other === vehicle.collider ||
+          (other.minY !== undefined &&
+           (vehicle.collider.maxY <= other.minY || vehicle.collider.minY >= other.maxY))) return false;
+      return vehicle.collider.minX < other.maxX && vehicle.collider.maxX > other.minX &&
+        vehicle.collider.minZ < other.maxZ && vehicle.collider.maxZ > other.minZ;
+    }
+
+    function moveVehicleWithCollisions(vehicle, delta){
+      const steps = Math.max(1,Math.ceil(delta.length()/0.3));
+      const stepX = delta.x/steps;
+      const stepZ = delta.z/steps;
+      let hitObstacle = false;
+      let pedestrianHit = null;
+
+      for (let i=0; i<steps; i++){
+        const previousX = vehicle.group.position.x;
+        const previousZ = vehicle.group.position.z;
+        for (const [axis,amount] of [["x",stepX],["z",stepZ]]){
+          if (!amount) continue;
+          vehicle.group.position[axis] += amount;
+          clampInsideWorld(vehicle.group.position,VEHICLE_RADIUS);
+          updateVehicleCollider(vehicle);
+          if (wallColliders.some(collider => vehicleOverlapsCollider(vehicle,collider))){
+            vehicle.group.position[axis] = axis === "x" ? previousX : previousZ;
+            updateVehicleCollider(vehicle);
+            hitObstacle = true;
+          }
+        }
+
+        pedestrianHit = civilians.find(civilian =>
+          circleIntersectsAABB(civilian.group.position.x,civilian.group.position.z,vehicle.collider,0.45)
+        ) || null;
+        if (pedestrianHit){
+          vehicle.group.position.x = previousX;
+          vehicle.group.position.z = previousZ;
+          updateVehicleCollider(vehicle);
+          break;
+        }
+      }
+
+      return { hitObstacle, pedestrianHit };
+    }
+
+    function createVehicle(spawn, color){
+      const group = new THREE.Group();
+      const paint = vehiclePaint.clone();
+      paint.color.setHex(color);
+      const body = new THREE.Mesh(vehicleGeometries.body, paint);
+      body.position.y = 0.78;
+      group.add(body);
+      const roof = new THREE.Mesh(vehicleGeometries.roof, paint);
+      roof.position.set(0,1.78,0.15);
+      group.add(roof);
+      for (const x of [-0.8,0.8]){
+        for (const z of [-0.91,1.21]){
+          const pillar = new THREE.Mesh(vehicleGeometries.pillar, paint);
+          pillar.position.set(x,1.43,z);
+          group.add(pillar);
+        }
+      }
+      const windshield = new THREE.Mesh(vehicleGeometries.window, vehicleGlass);
+      windshield.position.set(0,1.48,-0.96);
+      windshield.rotation.y = Math.PI;
+      group.add(windshield);
+      const rearWindow = new THREE.Mesh(vehicleGeometries.window, vehicleGlass);
+      rearWindow.position.set(0,1.48,1.26);
+      group.add(rearWindow);
+      for (const x of [-0.89,0.89]){
+        const sideWindow = new THREE.Mesh(vehicleGeometries.window, vehicleGlass);
+        sideWindow.position.set(x,1.48,0.15);
+        sideWindow.rotation.y = x < 0 ? -Math.PI/2 : Math.PI/2;
+        group.add(sideWindow);
+      }
+      const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.65,0.18,0.55), vehicleRubber);
+      dashboard.position.set(0,1.16,-0.65);
+      group.add(dashboard);
+      const steeringWheel = new THREE.Mesh(steeringWheelGeometry, vehicleRubber);
+      steeringWheel.position.set(0,1.2,-0.95);
+      group.add(steeringWheel);
+      const frontBumper = new THREE.Mesh(vehicleGeometries.bumper, vehicleRubber);
+      frontBumper.position.set(0,0.5,-2.08);
+      group.add(frontBumper);
+      const rearBumper = frontBumper.clone();
+      rearBumper.position.z = 2.08;
+      group.add(rearBumper);
+      const wheels = [];
+      const frontWheels = [];
+      for (const x of [-1.12,1.12]){
+        for (const z of [-1.38,1.38]){
+          const wheel = new THREE.Mesh(vehicleGeometries.wheel, vehicleRubber);
+          wheel.rotation.z = Math.PI/2;
+          wheel.position.set(x,0.4,z);
+          wheels.push(wheel);
+          if (z < 0) frontWheels.push(wheel);
+          group.add(wheel);
+        }
+      }
+      for (const x of [-0.68,0.68]){
+        const headlight = new THREE.Mesh(vehicleGeometries.lamp, vehicleLamp);
+        headlight.position.set(x,0.84,-2.13);
+        group.add(headlight);
+        const taillight = new THREE.Mesh(vehicleGeometries.lamp, vehicleTailLamp);
+        taillight.position.set(x,0.84,2.13);
+        group.add(taillight);
+      }
+      group.position.copy(spawn.position);
+      group.rotation.y = spawn.yaw;
+      scene.add(group);
+      const vehicle = {
+        group, body, wheels, frontWheels, speed:0, impactTimer:0, impactStrength:0,
+        initialPosition:spawn.position.clone(),
+        initialYaw:spawn.yaw,
+        collider:{ mesh:group, minX:0, maxX:0, minZ:0, maxZ:0 }
+      };
+      updateVehicleCollider(vehicle);
+      wallColliders.push(vehicle.collider);
+      vehicles.push(vehicle);
+      return vehicle;
+    }
+
+    function findRoadVehicleSpawn(){
+      for (let attempt=0; attempt<160; attempt++){
+        const segment = driveSegments[Math.floor(Math.random()*driveSegments.length)];
+        if (!segment || segment.width < 4.2) continue;
+        const dx = segment.end.x-segment.start.x;
+        const dz = segment.end.z-segment.start.z;
+        const t = 0.12 + Math.random()*0.76;
+        const lateral = (Math.random()-0.5)*Math.max(0,segment.width-2.6);
+        const position = new THREE.Vector3(
+          segment.start.x + dx*t - dz/segment.length*lateral,
+          0,
+          segment.start.z + dz*t + dx/segment.length*lateral
+        );
+        if (positionIsClear(position, VEHICLE_RADIUS)){
+          return { position, yaw:Math.atan2(-dx,-dz) };
+        }
+      }
+      return null;
+    }
+
+    function spawnVehicles(){
+      const colors = [0xc64d43,0x3c7895,0xd4b957,0x71866a,0xd7d8d1,0x664c77,0x333a40];
+      const unusedSpots = [...parkingSpots];
+      for (let i=0; i<16; i++){
+        let spawn = null;
+        if (i === 0 && unusedSpots.length){
+          const startingPosition = new THREE.Vector3(0,0,-15);
+          let closestIndex = 0;
+          for (let spotIndex=1; spotIndex<unusedSpots.length; spotIndex++){
+            if (unusedSpots[spotIndex].position.distanceToSquared(startingPosition) <
+                unusedSpots[closestIndex].position.distanceToSquared(startingPosition)) closestIndex = spotIndex;
+          }
+          const firstSpot = unusedSpots.splice(closestIndex,1)[0];
+          if (positionIsClear(firstSpot.position, VEHICLE_RADIUS)) spawn = firstSpot;
+        } else if (i < 8 && unusedSpots.length){
+          const attempts = unusedSpots.length;
+          for (let attempt=0; attempt<attempts; attempt++){
+            const index = Math.floor(Math.random()*unusedSpots.length);
+            const spot = unusedSpots.splice(index,1)[0];
+            if (positionIsClear(spot.position, VEHICLE_RADIUS)){
+              spawn = spot;
+              break;
+            }
+          }
+        }
+        if (!spawn) spawn = findRoadVehicleSpawn();
+        if (spawn) createVehicle(spawn, colors[Math.floor(Math.random()*colors.length)]);
+      }
+    }
+
+    buildSurvivalCampus();
+
+    const civilians = [];
+    const zombies = [];
+    const survival = {
+      health:100,maxHealth:100,coins:500,wave:0,started:false,gameOver:false,
+      weapon:"baseball bat",ammo:0,reserveAmmo:0
+    };
+    const weaponCatalog = {
+      pistol:{ name:"Service pistol",magazineSize:12,startingReserve:48,damage:1,range:100,rate:0.32 },
+      shotgun:{ name:"Pump shotgun",magazineSize:6,startingReserve:24,damage:2,range:28,rate:0.8 },
+      rifle:{ name:"Campus security carbine",magazineSize:30,startingReserve:90,damage:1,range:120,rate:0.12 },
+      launcher:{ name:"Rescue flare launcher",magazineSize:4,startingReserve:12,damage:3,range:85,rate:1.1 }
+    };
+    const weaponInventory = {};
+    let equippedWeapon = "bat";
+    let weaponUpgradeLevel = 0;
+    let weaponFireCooldown = 0;
+    let gameMessage = "";
+    let gameMessageTimer = 0;
+    let mysteryBox = null;
+    const barricades = [];
+    const zombieSpawnPoints = [
+      new THREE.Vector3(-14,0,-26),
+      new THREE.Vector3(14,0,-26),
+      new THREE.Vector3(-28,0,-16),
+      new THREE.Vector3(28,0,-16),
+      new THREE.Vector3(0,0,-46)
+    ];
+    let zombieTemplatePromise = null;
+    let zombieTemplate = null;
+    let zombieAnimations = [];
+    let waveSpawnQueue = 0;
+    let waveSpawnTimer = 0;
+    let waveBreakTimer = 0;
+    let waveSpawnIndex = 0;
+    let waveIntermissionActive = false;
+    let playerAttackCooldown = 0;
+    let playerDamageCooldown = 0;
+    let playerDamageFlash = 0;
+    let batSwingTimer = 0;
+
+    function createMysteryBox(){
+      const group = new THREE.Group();
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color:0x26312f,roughness:0.72,metalness:0.22 });
+      const trimMaterial = new THREE.MeshStandardMaterial({
+        color:0xd9b860,emissive:0x705020,emissiveIntensity:0.45,roughness:0.48,metalness:0.48
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.8,1.05,1.35),bodyMaterial);
+      body.position.y = 0.6;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.84,0.16,1.39),trimMaterial);
+      stripe.position.y = 0.76;
+      group.add(stripe);
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0,1.12,0.64);
+      group.add(lidPivot);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.82,0.18,1.02),bodyMaterial);
+      lid.position.set(0,0,-0.5);
+      lid.castShadow = true;
+      lidPivot.add(lid);
+      const lidStripe = new THREE.Mesh(new THREE.BoxGeometry(1.86,0.09,1.05),trimMaterial);
+      lidStripe.position.set(0,0.11,-0.5);
+      lidPivot.add(lidStripe);
+      for (const x of [-0.82,0.82]){
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.13,0.3,0.1),trimMaterial);
+        latch.position.set(x,0.68,-0.48);
+        group.add(latch);
+      }
+        const badge = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46,0.28,0.08),
+          new THREE.MeshStandardMaterial({ color:0x101719,metalness:0.66,roughness:0.3 })
+        );
+        badge.position.set(0,0.64,-0.5);
+        group.add(badge);
+        const badgeGlyph = new THREE.Mesh(
+          new THREE.TorusGeometry(0.075,0.018,6,16),
+          new THREE.MeshStandardMaterial({
+            color:0xffd77b,emissive:0xffa52f,emissiveIntensity:0.8,metalness:0.4,roughness:0.35
+          })
+        );
+        badgeGlyph.position.set(0,0.64,-0.55);
+        group.add(badgeGlyph);
+      const glow = new THREE.PointLight(0xffc763,0.7,9,2);
+      glow.position.set(0,1.1,0);
+      group.add(glow);
+      group.position.set(0,0,-28);
+      scene.add(group);
+      const collider = {minX:-0.9,maxX:0.9,minZ:-28.68,maxZ:-27.32,minY:0,maxY:1.55};
+      wallColliders.push(collider);
+      resettableColliders.push(collider);
+      return {group,lidPivot,glow,body,stripe,position:new THREE.Vector3(0,0,-28),collider,openTimer:0,angle:0};
+    }
+
+    mysteryBox = createMysteryBox();
+    let mysteryCratePromise = null;
+    async function loadMysteryCrate(){
+      if (!mysteryCratePromise){
+        mysteryCratePromise = (async () => {
+          const modules = await window.zombieModulesReady;
+          if (!modules) throw new Error("FBX support could not be loaded for the mystery box.");
+          const crate = await new modules.FBXLoader().loadAsync(asset("assets/mystery-crate.fbx"));
+          const crateFinish = new THREE.MeshStandardMaterial({
+            color:0x626057,roughness:0.84,metalness:0.12
+          });
+          let meshCount = 0;
+          crate.traverse(object => {
+            if (!object.isMesh) return;
+            meshCount++;
+            object.material = crateFinish;
+            object.castShadow = true;
+            object.receiveShadow = true;
+          });
+          if (!meshCount) throw new Error("The supplied mystery crate contains no renderable mesh.");
+          const fitted = centerAndScaleAsset(crate,1.8);
+          fitted.position.y = 0.37;
+          mysteryBox.group.add(fitted);
+          mysteryBox.body.visible = false;
+          mysteryBox.stripe.visible = false;
+          mysteryBox.lidPivot.position.set(0,0.78,0.45);
+          return fitted;
+        })();
+      }
+      return mysteryCratePromise;
+    }
+
+    function createBarricadeSlot(x,z){
+      const group = new THREE.Group();
+      const wood = new THREE.MeshStandardMaterial({ color:0x765034,roughness:0.91,flatShading:true });
+      for (let board=-1; board<=1; board++){
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(0.25,1.9,0.16),wood);
+        plank.position.set(board*1.12,1.1,0);
+        plank.rotation.z = board===0 ? 0 : board*0.045;
+        plank.castShadow = true;
+        group.add(plank);
+      }
+      for (const y of [0.55,1.5]){
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.18,0.2),wood);
+        brace.position.set(0,y,-0.06);
+        brace.castShadow = true;
+        group.add(brace);
+      }
+      group.position.set(x,0,z);
+      group.visible = false;
+      scene.add(group);
+      const collider = {
+        minX:x-1.7,maxX:x+1.7,minZ:z-0.25,maxZ:z+0.25,minY:0,maxY:2.1,barricade:true
+      };
+      return {
+        group,position:new THREE.Vector3(x,0,z),collider,health:120,maxHealth:120,
+        built:false,attackCooldown:0,lastWarningHealth:120
+      };
+    }
+
+    barricades.push(createBarricadeSlot(0,-4.05));
+
+    const civilianClothes = [
+      0x355d7a, 0x9a5945, 0x63805b, 0x765d86, 0xb18a43, 0x53656c, 0x9d6472
+    ].map(color => new THREE.MeshStandardMaterial({ color, roughness:0.88, flatShading:true }));
+    const civilianSkin = new THREE.MeshStandardMaterial({ color:0xc79570, roughness:0.95, flatShading:true });
+    const civilianDark = new THREE.MeshStandardMaterial({ color:0x30333a, roughness:0.95, flatShading:true });
+    const attitudeColors = {
+      passive:0x63dc88,
+      neutral:0xf1c85b,
+      aggressive:0xf06458
+    };
+
+    function spawnCivilian(position, attitude){
+      const group = new THREE.Group();
+      group.position.set(position.x, 0, position.z);
+      const clothes = civilianClothes[Math.floor(Math.random()*civilianClothes.length)];
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.82, 0.34), clothes);
+      body.position.y = 1.05;
+      group.add(body);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), civilianSkin);
+      head.position.set(0, 1.72, -0.015);
+      group.add(head);
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.4), civilianDark);
+      hair.position.set(0, 1.95, -0.015);
+      group.add(hair);
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), clothes);
+      leftArm.position.set(-0.39, 1.05, 0);
+      group.add(leftArm);
+      const rightArm = leftArm.clone();
+      rightArm.position.x = 0.39;
+      group.add(rightArm);
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), civilianDark);
+      leftLeg.position.set(-0.15, 0.36, 0);
+      group.add(leftLeg);
+      const rightLeg = leftLeg.clone();
+      rightLeg.position.x = 0.15;
+      group.add(rightLeg);
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 8, 6),
+        new THREE.MeshBasicMaterial({ color:attitudeColors[attitude] })
+      );
+      marker.position.y = 2.35;
+      group.add(marker);
+      scene.add(group);
+      civilians.push({
+        group, attitude, health:3,
+        direction:new THREE.Vector3(Math.random()-0.5,0,Math.random()-0.5).normalize(),
+        wanderTime:Math.random()*3, blockedTime:0, phase:Math.random()*Math.PI*2,
+        stunTime:0, knockdownSide:1,
+        leftArm, rightArm, leftLeg, rightLeg
+      });
+    }
+
+    function spawnCivilians(){
+      const zones = [
+        { center:geoToWorld(51.0722176,-4.0686027), count:5, radius:32 },
+        { center:geoToWorld(51.0740187,-4.0635039), count:7, radius:42 },
+        { center:geoToWorld(51.0783633,-4.0582024), count:12, radius:95 },
+        { center:geoToWorld(51.0820,-4.0610), count:6, radius:62 },
+        { center:geoToWorld(51.0780,-4.0490), count:5, radius:58 },
+        { center:geoToWorld(51.0680,-4.0650), count:4, radius:50 },
+        { center:geoToWorld(51.0800,-4.0790), count:4, radius:55 },
+        { center:geoToWorld(51.0860,-4.0640), count:4, radius:55 }
+      ];
+      for (const zone of zones){
+        for (let i=0; i<zone.count; i++){
+          let position = zone.center.clone();
+          let foundOpenPosition = false;
+          for (let attempt=0; attempt<24; attempt++){
+            position.set(
+              zone.center.x + (Math.random()-0.5)*zone.radius*2,
+              0,
+              zone.center.z + (Math.random()-0.5)*zone.radius*2
+            );
+            const blocked = wallColliders.some(collider =>
+              position.x >= collider.minX-1 && position.x <= collider.maxX+1 &&
+              position.z >= collider.minZ-1 && position.z <= collider.maxZ+1
+            );
+            const playerNearby = Math.hypot(position.x-yawObject.position.x, position.z-yawObject.position.z) < 1.5;
+            if (!blocked && !playerNearby){
+              foundOpenPosition = true;
+              break;
+            }
+          }
+          if (!foundOpenPosition) continue;
+          const roll = Math.random();
+          const attitude = roll < 0.70 ? "passive" : (roll < 0.93 ? "neutral" : "aggressive");
+          spawnCivilian(position, attitude);
+        }
+      }
+    }
+
+    async function loadZombieTemplate(){
+      if (!zombieTemplatePromise){
+        zombieTemplatePromise = (async () => {
+          const modules = await window.zombieModulesReady;
+          if (!modules) throw new Error("FBX support could not be loaded from the local vendor files.");
+          const loader = new modules.FBXLoader();
+          const model = await loader.loadAsync(asset("assets/zombie/Zombie.fbx"));
+          const textureLoader = new THREE.TextureLoader();
+          const [albedo,ao,metallic,normal,roughness] = await Promise.all([
+            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_albedo.jpg")),
+            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_AO.jpg")),
+            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_metallic.jpg")),
+            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_normal.png")),
+            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_roughness.jpg"))
+          ]);
+          albedo.colorSpace = THREE.SRGBColorSpace;
+          normal.colorSpace = THREE.NoColorSpace;
+          for (const texture of [ao,metallic,roughness]) texture.colorSpace = THREE.NoColorSpace;
+
+          let meshCount = 0;
+          model.traverse(object => {
+            if (object.isLine || object.isLineSegments || object.isPoints){
+              object.visible = false;
+              return;
+            }
+            if (!object.isMesh) return;
+            meshCount++;
+            if (object.geometry.attributes.uv && !object.geometry.attributes.uv2){
+              object.geometry.setAttribute("uv2",object.geometry.attributes.uv);
+            }
+            object.material = new THREE.MeshStandardMaterial({
+              map:albedo,aoMap:ao,metalnessMap:metallic,normalMap:normal,roughnessMap:roughness,
+              aoMapIntensity:0.72,metalness:0.08,roughness:0.92,flatShading:false
+            });
+            object.castShadow = true;
+            object.receiveShadow = true;
+            object.frustumCulled = false;
+          });
+          if (meshCount === 0) throw new Error("The supplied FBX contains no renderable mesh.");
+          if (!model.animations || model.animations.length === 0){
+            throw new Error("The supplied FBX contains no animation clips.");
+          }
+          model.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(model);
+          const height = bounds.max.y-bounds.min.y;
+          if (height <= 0.1) throw new Error("The supplied FBX has invalid model bounds.");
+          const scale = 1.82/height;
+          model.scale.setScalar(scale);
+          model.position.y = -bounds.min.y*scale;
+          model.updateMatrixWorld(true);
+          zombieAnimations = model.animations || [];
+          zombieTemplate = model;
+          return model;
+        })();
+      }
+      return zombieTemplatePromise;
+    }
+
+    function updateCivilians(dt){
+      const player = yawObject.position;
+      for (const civilian of civilians){
+        civilian.stunTime = Math.max(0,civilian.stunTime-dt);
+        const knockedDown = civilian.stunTime > 0;
+        const rollTarget = knockedDown ? civilian.knockdownSide*1.12 : 0;
+        civilian.group.rotation.z += (rollTarget-civilian.group.rotation.z)*Math.min(1,dt*12);
+        if (knockedDown){
+          civilian.phase += dt*4;
+          const brace = Math.sin(civilian.phase)*0.12;
+          civilian.leftArm.rotation.x = -0.5+brace;
+          civilian.rightArm.rotation.x = -0.5-brace;
+          civilian.leftLeg.rotation.x = brace*0.5;
+          civilian.rightLeg.rotation.x = -brace*0.5;
+          civilian.group.position.y = 0;
+          continue;
+        }
+        const dx = player.x - civilian.group.position.x;
+        const dz = player.z - civilian.group.position.z;
+        const distance = Math.sqrt(dx*dx + dz*dz);
+        civilian.blockedTime = Math.max(0, civilian.blockedTime-dt);
+        if (civilian.attitude === "aggressive" && distance < 24 && distance > 1.6){
+          civilian.direction.set(dx/distance,0,dz/distance);
+        } else if (civilian.attitude === "passive" && distance < 13 && distance > 0.1){
+          civilian.direction.set(-dx/distance,0,-dz/distance);
+        } else if (civilian.attitude === "neutral" && distance < 5){
+          civilian.direction.set(0,0,0);
+        } else {
+          civilian.wanderTime -= dt;
+          if (civilian.wanderTime <= 0){
+            const angle = Math.random()*Math.PI*2;
+            civilian.direction.set(Math.sin(angle),0,Math.cos(angle));
+            civilian.wanderTime = 2+Math.random()*4;
+          }
+        }
+        const beforeX = civilian.group.position.x;
+        const beforeZ = civilian.group.position.z;
+        const speed = civilian.attitude === "aggressive" ? 1.35 : (civilian.attitude === "passive" && distance < 13 ? 1.8 : 0.85);
+        const move = civilian.direction.clone().multiplyScalar(speed*dt);
+        moveWithCollisions(civilian.group.position, move);
+        civilian.group.position.y = 0;
+        const playerBottom = player.y - PLAYER_Y;
+        const playerTop = player.y + 0.12;
+        const playerDx = civilian.group.position.x-player.x;
+        const playerDz = civilian.group.position.z-player.z;
+        if (playerBottom < 2 && playerTop > 0 &&
+            playerDx*playerDx+playerDz*playerDz < (PLAYER_R+0.42) ** 2){
+          civilian.group.position.x = beforeX;
+          civilian.group.position.z = beforeZ;
+          civilian.direction.set(playerDx,0,playerDz).normalize();
+          civilian.blockedTime = 0.7;
+          civilian.wanderTime = 0.7;
+        }
+        const moved = Math.abs(civilian.group.position.x-beforeX)+Math.abs(civilian.group.position.z-beforeZ);
+        if (move.lengthSq() > 0 && moved < move.length()*0.2 && civilian.blockedTime <= dt){
+          const angle = Math.random()*Math.PI*2;
+          civilian.direction.set(Math.sin(angle),0,Math.cos(angle));
+          civilian.blockedTime = 1.2;
+          civilian.wanderTime = 1.2;
+        }
+        if (distance > 0.1) civilian.group.rotation.y = Math.atan2(-dx,-dz);
+        civilian.phase += dt*5;
+        const swing = Math.sin(civilian.phase)*0.45;
+        civilian.leftArm.rotation.x = swing;
+        civilian.rightArm.rotation.x = -swing;
+        civilian.leftLeg.rotation.x = -swing;
+        civilian.rightLeg.rotation.x = swing;
+        civilian.group.position.y = Math.abs(Math.sin(civilian.phase))*0.025;
+      }
+    }
+
+    function zombieForObject(object){
+      for (let current=object; current; current=current.parent){
+        const zombie = zombies.find(candidate => candidate.group === current);
+        if (zombie) return zombie;
+      }
+      return null;
+    }
+
+    function playZombieAnimation(zombie,role){
+      if (!zombieAnimations.length) return 0.65;
+      const patterns = {
+        idle:/idle|stand/i,
+        walk:/walk|run|move|locomotion/i,
+        attack:/attack|bite|hit/i,
+        hit:/hit|hurt|stagger/i,
+        death:/death|die|dead/i
+      };
+      const pattern = patterns[role];
+      const clip = zombieAnimations.find(candidate => pattern.test(candidate.name)) ||
+        (role === "hit" ? zombieAnimations.find(candidate => patterns.idle.test(candidate.name)) : null) ||
+        (role === "idle" || role === "walk" ? zombieAnimations[0] : null);
+      if (!clip) return 0.65;
+      const action = zombie.mixer.clipAction(clip);
+      if (zombie.action === action && zombie.animationRole === role) return Math.max(0.35,clip.duration);
+      if (zombie.action && zombie.action !== action) zombie.action.fadeOut(0.24);
+      const oneShot = role === "attack" || role === "hit" || role === "death";
+      action.reset();
+      action.setLoop(oneShot ? zombieModules.LoopOnce : zombieModules.LoopRepeat,oneShot ? 1 : Infinity);
+      action.clampWhenFinished = oneShot;
+      action.timeScale = role === "attack" ? 2.8 : (role === "hit" ? 1.8 : 0.94+zombie.animationOffset);
+      if (!oneShot) action.time = zombie.animationOffset*clip.duration;
+      action.fadeIn(0.24).play();
+      zombie.action = action;
+      zombie.animationRole = role;
+      if (role === "attack") return Math.min(1.1,clip.duration/action.timeScale);
+      if (role === "hit") return 0.3;
+      return Math.max(0.35,clip.duration/action.timeScale);
+    }
+
+    function releaseZombieAnimation(zombie){
+      zombie.mixer.stopAllAction();
+      zombie.mixer.uncacheRoot(zombie.mixer.getRoot());
+    }
+
+    let zombieModules = null;
+    async function startSurvival(){
+      await Promise.all([
+        loadZombieTemplate(),
+        loadPlayerAvatar(),
+        loadWeaponAssets(),
+        loadMysteryCrate()
+      ]);
+      zombieModules = await window.zombieModulesReady;
+      survival.started = true;
+      survival.gameOver = false;
+      survival.health = survival.maxHealth;
+      survival.coins = 500;
+      survival.wave = 0;
+      for (const weaponId of Object.keys(weaponInventory)) delete weaponInventory[weaponId];
+      equippedWeapon = "bat";
+      weaponUpgradeLevel = 0;
+      weaponFireCooldown = 0;
+      syncEquippedWeapon();
+      waveIntermissionActive = false;
+      startNextWave();
+      updateSurvivalHud();
+    }
+
+    function startNextWave(){
+      if (survival.gameOver) return;
+      survival.wave++;
+      waveSpawnQueue = Math.min(3+(survival.wave-1)*2,18);
+      waveSpawnTimer = 0.5;
+      waveSpawnIndex = (survival.wave-1)*3;
+      waveIntermissionActive = false;
+      playGameplayTone(260,0.28,"sine",0.045);
+      updateSurvivalHud();
+    }
+
+    function spawnZombie(){
+      if (!zombieTemplate || !zombieModules) return;
+      const spawnPoint = zombieSpawnPoints[waveSpawnIndex%zombieSpawnPoints.length];
+      waveSpawnIndex++;
+      let spawn = null;
+      for (let attempt=0; attempt<12; attempt++){
+        const candidate = spawnPoint.clone();
+        candidate.x += (Math.random()-0.5)*8;
+        candidate.z += (Math.random()-0.5)*8;
+        if (positionIsClear(candidate,0.55)){
+          spawn = candidate;
+          break;
+        }
+      }
+      if (!spawn) spawn = spawnPoint.clone();
+      const model = zombieModules.cloneSkeleton(zombieTemplate);
+      model.rotation.y = Math.PI;
+      const actor = new THREE.Group();
+      actor.position.copy(spawn);
+      actor.add(model);
+      scene.add(actor);
+      const mixer = new zombieModules.AnimationMixer(model);
+      const zombie = {
+        group:actor,mixer,action:null,health:1+Math.floor((survival.wave-1)/2),
+        speed:0.82+Math.min(0.5,survival.wave*0.035),state:"chase",attackCooldown:0.5,
+        attackTimer:0,deathTimer:0,blockedTime:0,hitFlash:0,
+        knockback:new THREE.Vector3(),deathRoll:(Math.random()<0.5?-1:1)*1.3,
+        turnRate:2.8+Math.random()*1.5,animationOffset:Math.random()*0.35
+      };
+      zombies.push(zombie);
+      playZombieAnimation(zombie,"walk");
+    }
+
+    function updateWaveSpawner(dt){
+      if (!survival.started || survival.gameOver) return;
+      if (waveSpawnQueue > 0){
+        waveSpawnTimer -= dt;
+        if (waveSpawnTimer <= 0){
+          spawnZombie();
+          waveSpawnQueue--;
+          waveSpawnTimer = 1.15;
+        }
+        return;
+      }
+      if (zombies.some(zombie => zombie.state !== "dead")) return;
+      if (!waveIntermissionActive){
+        waveIntermissionActive = true;
+        waveBreakTimer = 7;
+      } else {
+        waveBreakTimer -= dt;
+        if (waveBreakTimer <= 0) startNextWave();
+      }
+    }
+
+    function updateZombies(dt){
+      if (!survival.started) return;
+      for (const barricade of barricades){
+        barricade.attackCooldown = Math.max(0,barricade.attackCooldown-dt);
+      }
+      for (let i=zombies.length-1; i>=0; i--){
+        const zombie = zombies[i];
+        zombie.mixer.update(dt);
+        if (zombie.state === "dead"){
+          zombie.deathTimer -= dt;
+          zombie.group.rotation.z += (zombie.deathRoll-zombie.group.rotation.z)*Math.min(1,dt*6);
+          if (zombie.deathTimer <= 0){
+            scene.remove(zombie.group);
+            releaseZombieAnimation(zombie);
+            zombies.splice(i,1);
+          }
+          continue;
+        }
+        zombie.attackCooldown = Math.max(0,zombie.attackCooldown-dt);
+        zombie.hitFlash = Math.max(0,zombie.hitFlash-dt);
+        if (zombie.knockback.lengthSq() > 0.002){
+          const knockbackStep = zombie.knockback.clone().multiplyScalar(dt);
+          moveWithCollisions(zombie.group.position,knockbackStep,0.42,null,0,1.8);
+          zombie.knockback.multiplyScalar(Math.max(0,1-dt*7));
+        }
+        const dx = yawObject.position.x-zombie.group.position.x;
+        const dz = yawObject.position.z-zombie.group.position.z;
+        const distance = Math.hypot(dx,dz);
+        if (zombie.attackTimer > 0){
+          zombie.attackTimer = Math.max(0,zombie.attackTimer-dt);
+          continue;
+        }
+        if (distance < 1.65 && zombie.attackCooldown <= 0){
+          zombie.attackCooldown = Math.max(1.05,1.8-survival.wave*0.025);
+          zombie.attackTimer = playZombieAnimation(zombie,"attack");
+          damagePlayer(8+Math.min(7,survival.wave));
+          continue;
+        }
+        const targetYaw = Math.atan2(-dx,-dz);
+        let yawDifference = targetYaw-zombie.group.rotation.y;
+        yawDifference = Math.atan2(Math.sin(yawDifference),Math.cos(yawDifference));
+        zombie.group.rotation.y += clamp(yawDifference,-dt*zombie.turnRate,dt*zombie.turnRate);
+        if (distance > 1.35){
+          const move = new THREE.Vector3(dx,0,dz).normalize().multiplyScalar(zombie.speed*dt);
+          const before = zombie.group.position.clone();
+          moveWithCollisions(zombie.group.position,move,0.42,null,0,1.8);
+          const traveled = Math.hypot(zombie.group.position.x-before.x,zombie.group.position.z-before.z);
+          if (traveled < move.length()*0.2){
+            zombie.blockedTime += dt;
+            const barricade = barricades.find(candidate =>
+              candidate.built && zombie.group.position.distanceTo(candidate.position) < 3.2
+            );
+            const blockedDoor = collegeDoors.find(candidate =>
+              !candidate.open && zombie.group.position.distanceTo(candidate.position) < 3.2
+            );
+            if (barricade && zombie.blockedTime > 0.6 && zombie.attackCooldown <= 0){
+              zombie.attackCooldown = 1.25;
+              zombie.attackTimer = playZombieAnimation(zombie,"attack");
+              damageBarricade(barricade,18);
+            } else if (blockedDoor && zombie.blockedTime > 0.6 && zombie.attackCooldown <= 0){
+              zombie.attackCooldown = 1.25;
+              zombie.attackTimer = playZombieAnimation(zombie,"attack");
+              blockedDoor.health = Math.max(0,blockedDoor.health-18);
+              if (blockedDoor.health === 0){
+                blockedDoor.broken = true;
+                setCollegeDoorOpen(blockedDoor,true);
+                showGameMessage("Zombies broke through the entrance");
+              }
+            } else if (!barricade && !blockedDoor && zombie.blockedTime > 2.4){
+              detourZombie(zombie,dx,dz);
+              zombie.blockedTime = 0;
+            }
+          } else {
+            zombie.blockedTime = 0;
+          }
+          if (zombie.animationRole !== "walk") playZombieAnimation(zombie,"walk");
+        } else if (zombie.animationRole !== "idle"){
+          playZombieAnimation(zombie,"idle");
+        }
+      }
+    }
+
+    function damagePlayer(amount){
+      if (!survival.started || survival.gameOver || playerDamageCooldown > 0) return;
+      playerDamageCooldown = 0.5;
+      survival.health = Math.max(0,survival.health-amount);
+      playerDamageFlash = 0.28;
+      playGameplayTone(92,0.18,"sawtooth",0.06);
+      if (survival.health === 0){
+        survival.gameOver = true;
+        waveSpawnQueue = 0;
+        hud.textContent = `OUTBREAK OVER | Wave ${survival.wave}\nPress R or Reset outbreak to try again`;
+      }
+      updateSurvivalHud();
+    }
+
+    function detourZombie(zombie,dx,dz){
+      const towardPlayer = new THREE.Vector3(dx,0,dz).normalize();
+      const sides = [
+        new THREE.Vector3(-towardPlayer.z,0,towardPlayer.x),
+        new THREE.Vector3(towardPlayer.z,0,-towardPlayer.x)
+      ];
+      let bestPosition = null;
+      let bestDistance = Infinity;
+      for (const distance of [1.6,3.2,4.8]){
+        for (const side of sides){
+          const candidate = zombie.group.position.clone().addScaledVector(side,distance);
+          if (!positionIsClear(candidate,0.42)) continue;
+          if (candidate.distanceTo(yawObject.position) < 1.5) continue;
+          const distanceToPlayer = candidate.distanceTo(yawObject.position);
+          if (distanceToPlayer < bestDistance){
+            bestPosition = candidate;
+            bestDistance = distanceToPlayer;
+          }
+        }
+        if (bestPosition) break;
+      }
+      if (!bestPosition) return false;
+      zombie.group.position.copy(bestPosition);
+      return true;
+    }
+
+    function damageZombie(zombie,amount){
+      if (!zombie || zombie.state === "dead") return;
+      zombie.health -= amount;
+      zombie.hitFlash = 0.12;
+      if (zombie.health <= 0){
+        zombie.state = "dead";
+        zombie.deathTimer = playZombieAnimation(zombie,"death");
+        zombie.deathTimer = Math.max(0.75,zombie.deathTimer);
+        survival.coins += 100;
+        playGameplayTone(150,0.22,"triangle",0.06);
+      } else {
+        zombie.attackTimer = playZombieAnimation(zombie,"hit")*0.45;
+        zombie.knockback.copy(zombie.group.position).sub(yawObject.position).setY(0);
+        if (zombie.knockback.lengthSq() > 0.001) zombie.knockback.normalize().multiplyScalar(2.4);
+        playGameplayTone(220,0.1,"triangle",0.045);
+      }
+      updateSurvivalHud();
+    }
+
+    function attackZombie(origin,direction){
+      if (!survival.started || survival.gameOver || playerAttackCooldown > 0) return;
+      playerAttackCooldown = 0.48;
+      batSwingTimer = 0.34;
+      if (!origin || !direction){
+        camera.updateMatrixWorld(true);
+        origin = camera.getWorldPosition(new THREE.Vector3());
+        direction = camera.getWorldDirection(new THREE.Vector3());
+      }
+      setAimRay(4.2,origin,direction);
+      const targets = zombies.filter(zombie => zombie.state !== "dead").map(zombie => zombie.group);
+      const hit = raycaster.intersectObjects(targets,true)[0];
+      let target = hit ? zombieForObject(hit.object) : null;
+      if (!target){
+        let closestDistance = 4.2;
+        const aimDirection = direction.clone().setY(0).normalize();
+        for (const zombie of zombies){
+          if (zombie.state === "dead") continue;
+          const toTarget = zombie.group.position.clone().sub(yawObject.position).setY(0);
+          const distance = toTarget.length();
+          if (distance > closestDistance || distance < 0.1) continue;
+          if (aimDirection.dot(toTarget.normalize()) < -0.25) continue;
+          target = zombie;
+          closestDistance = distance;
+        }
+      }
+      if (target) damageZombie(target,1);
+    }
+
+    function updateBatSwing(dt){
+      batSwingTimer = Math.max(0,batSwingTimer-dt);
+      const progress = batSwingTimer > 0 ? 1-batSwingTimer/0.34 : 0;
+      const swing = batSwingTimer > 0 ? Math.sin(progress*Math.PI) : 0;
+      batModel.rotation.x = -swing*1.35;
+      batModel.rotation.y = swing*0.48;
+      xrBatModel.rotation.x = -swing*1.35;
+      xrBatModel.rotation.y = swing*0.48;
+    }
+
+    function updateSurvivalHud(){
+      if (!survival.started || survival.gameOver) return;
+      const alive = zombies.filter(zombie => zombie.state !== "dead").length+waveSpawnQueue;
+      const waveText = waveIntermissionActive ? `Next wave in ${Math.max(1,Math.ceil(waveBreakTimer))}s` : `Zombies ${alive}`;
+      const pointerHint = pointerLockWarning ? `\n${pointerLockWarning}` : "";
+      const ammoText = equippedWeapon === "bat" ? "" : ` | Ammo ${survival.ammo}/${survival.reserveAmmo}`;
+      const upgradeText = equippedWeapon === "bat" ? "" : ` Lv ${weaponUpgradeLevel}`;
+      const message = gameMessageTimer > 0 ? `\n${gameMessage}` : "";
+      const barricade = nearestBarricade(5);
+      const barricadeText = barricade && barricade.built ? `\nEntrance barricade ${Math.ceil(barricade.health)}/${barricade.maxHealth}` : "";
+      const boxHint = mysteryBox && yawObject.position.distanceTo(mysteryBox.position) < 5 ?
+        "\nMystery box: E buy | U upgrade | F ammo" : "";
+      const barricadeHint = barricade ? `\nEntrance: ${barricade.built ? "E repair / B remove" : "B build barricade"}` : "";
+      const door = nearestCollegeDoor(7);
+      const doorText = door && !door.open ? `\nEntrance door ${Math.ceil(door.health)}/${door.maxHealth} | E open` : "";
+      hud.textContent = `WAVE ${survival.wave} | ${waveText}\nHealth ${survival.health}/${survival.maxHealth} | Coins ${survival.coins}\n${survival.weapon}${upgradeText}${ammoText} | WASD move, Shift sprint, V view, click attack, E interact${doorText}${barricadeText}${barricadeHint}${boxHint}${message}${pointerHint}`;
+    }
+
+    function showGameMessage(message,duration=2.4){
+      gameMessage = message;
+      gameMessageTimer = duration;
+      updateSurvivalHud();
+    }
+
+    function syncEquippedWeapon(){
+      if (equippedWeapon === "bat"){
+        survival.weapon = "Baseball bat";
+        survival.ammo = 0;
+        survival.reserveAmmo = 0;
+        return;
+      }
+      const inventory = weaponInventory[equippedWeapon];
+      const spec = weaponCatalog[equippedWeapon];
+      survival.weapon = spec.name;
+      survival.ammo = inventory.ammo;
+      survival.reserveAmmo = inventory.reserve;
+    }
+
+    function equipWeapon(weaponId){
+      if (weaponId !== "bat" && !weaponInventory[weaponId]){
+        showGameMessage("That weapon is not in your inventory");
+        return;
+      }
+      equippedWeapon = weaponId;
+      weaponUpgradeLevel = weaponId === "bat" ? 0 : weaponInventory[weaponId].upgradeLevel;
+      syncEquippedWeapon();
+      showGameMessage(`Equipped ${survival.weapon}`);
+    }
+
+    function openMysteryBox(){
+      if (!survival.started || survival.gameOver) return;
+      const cost = 500;
+      if (survival.coins < cost){
+        showGameMessage(`Mystery box costs ${cost} coins`);
+        return;
+      }
+      survival.coins -= cost;
+      playGameplayTone(620,0.3,"sine",0.06);
+      const options = Object.keys(weaponCatalog);
+      const weaponId = options[Math.floor(Math.random()*options.length)];
+      const spec = weaponCatalog[weaponId];
+      if (weaponInventory[weaponId]){
+        weaponInventory[weaponId].ammo = spec.magazineSize;
+        weaponInventory[weaponId].reserve = Math.min(
+          spec.startingReserve*2,weaponInventory[weaponId].reserve+spec.startingReserve
+        );
+        equipWeapon(weaponId);
+        showGameMessage(`Duplicate ${spec.name}: ammo replenished`);
+      } else {
+        weaponInventory[weaponId] = {
+          ammo:spec.magazineSize,reserve:spec.startingReserve,upgradeLevel:0
+        };
+        equipWeapon(weaponId);
+        showGameMessage(`Mystery box: ${survival.weapon}`);
+      }
+      mysteryBox.openTimer = 1.8;
+      syncEquippedWeapon();
+      updateSurvivalHud();
+    }
+
+    function reloadWeapon(){
+      if (equippedWeapon === "bat" || !weaponInventory[equippedWeapon]) return;
+      const spec = weaponCatalog[equippedWeapon];
+      const inventory = weaponInventory[equippedWeapon];
+      const transfer = Math.min(spec.magazineSize-inventory.ammo,inventory.reserve);
+      if (transfer <= 0){
+        showGameMessage("No reserve ammo");
+        return;
+      }
+      inventory.ammo += transfer;
+      inventory.reserve -= transfer;
+      syncEquippedWeapon();
+      showGameMessage("Reloaded");
+    }
+
+    function refillAmmo(){
+      if (!mysteryBox || yawObject.position.distanceTo(mysteryBox.position) > 4){
+        showGameMessage("Ammo resupply is at the mystery box");
+        return;
+      }
+      if (equippedWeapon === "bat"){
+        showGameMessage("Get a firearm from the mystery box first");
+        return;
+      }
+      const cost = 150;
+      if (survival.coins < cost){
+        showGameMessage(`Ammo resupply costs ${cost} coins`);
+        return;
+      }
+      const inventory = weaponInventory[equippedWeapon];
+      const spec = weaponCatalog[equippedWeapon];
+      survival.coins -= cost;
+      inventory.reserve = spec.startingReserve*2;
+      inventory.ammo = spec.magazineSize;
+      syncEquippedWeapon();
+      showGameMessage("Ammo resupplied");
+    }
+
+    function upgradeWeapon(){
+      if (!mysteryBox || yawObject.position.distanceTo(mysteryBox.position) > 4){
+        showGameMessage("Weapon upgrades are at the mystery box");
+        return;
+      }
+      if (equippedWeapon === "bat"){
+        showGameMessage("Get a firearm before buying an upgrade");
+        return;
+      }
+      if (weaponUpgradeLevel >= 5){
+        showGameMessage("Weapon is fully upgraded");
+        return;
+      }
+      const cost = 400+weaponUpgradeLevel*200;
+      if (survival.coins < cost){
+        showGameMessage(`Upgrade costs ${cost} coins`);
+        return;
+      }
+      survival.coins -= cost;
+      weaponUpgradeLevel++;
+      weaponInventory[equippedWeapon].upgradeLevel = weaponUpgradeLevel;
+      showGameMessage(`Weapon upgrade level ${weaponUpgradeLevel}`);
+    }
+
+    function cycleWeapon(){
+      const options = ["bat",...Object.keys(weaponInventory)];
+      const index = options.indexOf(equippedWeapon);
+      equipWeapon(options[(index+1)%options.length]);
+    }
+
+    function fireWeapon(origin,direction){
+      if (equippedWeapon === "bat"){
+        attackZombie(origin,direction);
+        return;
+      }
+      if (weaponFireCooldown > 0 || !weaponInventory[equippedWeapon]) return;
+      const spec = weaponCatalog[equippedWeapon];
+      const inventory = weaponInventory[equippedWeapon];
+      if (inventory.ammo <= 0){
+        showGameMessage("Out of ammo — press Q to reload");
+        return;
+      }
+      weaponFireCooldown = spec.rate;
+      inventory.ammo--;
+      playGameplayTone(equippedWeapon === "launcher" ? 170 : 340,0.09,"square",0.035);
+      syncEquippedWeapon();
+      if (!origin || !direction){
+        camera.updateMatrixWorld(true);
+        origin = camera.getWorldPosition(new THREE.Vector3());
+        direction = camera.getWorldDirection(new THREE.Vector3());
+      }
+      setAimRay(spec.range,origin,direction);
+      const targets = zombies.filter(zombie => zombie.state !== "dead").map(zombie => zombie.group);
+      const hit = raycaster.intersectObjects(targets,true)[0];
+      if (hit){
+        if (equippedWeapon === "launcher"){
+          for (const zombie of zombies){
+            if (zombie.state !== "dead" && zombie.group.position.distanceTo(hit.point) <= 4.5){
+              damageZombie(zombie,spec.damage+weaponUpgradeLevel);
+            }
+          }
+        } else {
+          damageZombie(zombieForObject(hit.object),spec.damage+weaponUpgradeLevel);
+        }
+      }
+      updateSurvivalHud();
+    }
+
+    function updateMysteryBox(dt){
+      if (!mysteryBox) return;
+      mysteryBox.openTimer = Math.max(0,mysteryBox.openTimer-dt);
+      const target = mysteryBox.openTimer > 0 ? -1.05 : 0;
+      mysteryBox.angle += clamp(target-mysteryBox.angle,-dt*3,dt*3);
+      mysteryBox.lidPivot.rotation.x = mysteryBox.angle;
+      mysteryBox.glow.intensity = mysteryBox.openTimer > 0 ? 1.8 : 0.7;
+    }
+
+    // ---------------- Desktop weapons ----------------
+    const raycaster = new THREE.Raycaster();
+    const rockets = [];
+    const explosions = [];
+    let selectedItem = "bat";
+    let sidearmModel;
+    let rpgModel;
+
+    function makeWeaponModel(type){
+      const model = new THREE.Group();
+      const metal = new THREE.MeshStandardMaterial({ color:0x263344, metalness:0.72, roughness:0.32 });
+      const accent = new THREE.MeshStandardMaterial({ color:type === "rpg" ? 0x62c985 : 0x66d9ff, metalness:0.35, roughness:0.48 });
+      const grip = new THREE.MeshStandardMaterial({ color:0x111722, roughness:0.9 });
+      const tube = new THREE.Mesh(
+        new THREE.CylinderGeometry(type === "rpg" ? 0.085 : 0.027, type === "rpg" ? 0.085 : 0.027, type === "rpg" ? 0.92 : 0.24, 10),
+        metal
+      );
+      tube.rotation.x = Math.PI/2;
+      tube.position.set(0, 0.015, type === "rpg" ? -0.30 : -0.29);
+      model.add(tube);
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(type === "rpg" ? 0.19 : 0.13, type === "rpg" ? 0.14 : 0.09, type === "rpg" ? 0.42 : 0.27),
+        accent
+      );
+      body.position.set(0, -0.025, -0.10);
+      model.add(body);
+
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.18, 0.10), grip);
+      handle.position.set(0, -0.14, 0.015);
+      handle.rotation.x = -0.18;
+      model.add(handle);
+
+      if (type === "rpg"){
+        const sight = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.07, 0.12), accent);
+        sight.position.set(0, 0.12, -0.12);
+        model.add(sight);
+      }
+
+      model.position.set(0.35, -0.30, -0.90);
+      model.scale.setScalar(type === "rpg" ? 0.45 : 0.60);
+      camera.add(model);
+      return model;
+    }
+
+    sidearmModel = makeWeaponModel("sidearm");
+    rpgModel = makeWeaponModel("rpg");
+    rpgModel.visible = false;
+
+    const heldBlockModel = new THREE.Group();
+    const heldBlockMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), voxelMaterials.grass);
+    heldBlockModel.add(heldBlockMesh);
+    heldBlockModel.position.set(0.35, -0.23, -0.82);
+    heldBlockModel.rotation.set(0.18, 0.45, 0.16);
+    camera.add(heldBlockModel);
+    heldBlockModel.visible = false;
+
+    const swordModel = new THREE.Group();
+    const swordMetal = new THREE.MeshStandardMaterial({ color:0xb8d3e2, metalness:0.68, roughness:0.3, flatShading:true });
+    const swordGrip = new THREE.MeshStandardMaterial({ color:0x704526, roughness:0.9, flatShading:true });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.58), swordMetal);
+    blade.position.set(0, 0.13, -0.24);
+    swordModel.add(blade);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.1), swordMetal);
+    guard.position.set(0, -0.12, -0.02);
+    swordModel.add(guard);
+    const swordHandle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.09), swordGrip);
+    swordHandle.position.set(0, -0.26, 0.015);
+    swordModel.add(swordHandle);
+    const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.11), swordMetal);
+    pommel.position.set(0, -0.4, 0.015);
+    swordModel.add(pommel);
+    swordModel.position.set(0.35, -0.3, -0.82);
+    swordModel.rotation.z = -0.35;
+    camera.add(swordModel);
+    swordModel.visible = false;
+
+    const batModel = new THREE.Group();
+    const batWood = new THREE.MeshStandardMaterial({ color:0x9b6841, roughness:0.76, flatShading:true });
+    const batGrip = new THREE.MeshStandardMaterial({ color:0x34251c, roughness:0.92, flatShading:true });
+    const batBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.038,0.78,10),batWood);
+    batBarrel.rotation.x = Math.PI/2;
+    batBarrel.position.z = -0.15;
+    batModel.add(batBarrel);
+    const batHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.034,0.24,8),batGrip);
+    batHandle.rotation.x = Math.PI/2;
+    batHandle.position.z = 0.34;
+    batModel.add(batHandle);
+    const batCap = new THREE.Mesh(new THREE.SphereGeometry(0.038,8,6),batGrip);
+    batCap.position.z = 0.47;
+    batModel.add(batCap);
+    batModel.position.set(0.35,-0.3,-0.82);
+    batModel.rotation.z = -0.35;
+    camera.add(batModel);
+    batModel.visible = true;
+
+    const handModel = new THREE.Group();
+    const skinMaterial = new THREE.MeshStandardMaterial({ color:0xd9a77d, roughness:0.9, flatShading:true });
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.16), skinMaterial);
+    palm.position.set(0.36, -0.34, -0.66);
+    handModel.add(palm);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.12), skinMaterial);
+    thumb.position.set(0.26, -0.31, -0.7);
+    handModel.add(thumb);
+    const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.18, 0.14), skinMaterial);
+    wrist.position.set(0.37, -0.46, -0.59);
+    handModel.add(wrist);
+    camera.add(handModel);
+    handModel.visible = false;
+
+    const xrControllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
+    xrControllers.forEach(controller => scene.add(controller));
+    const xrSidearmModel = sidearmModel.clone(true);
+    xrSidearmModel.position.set(0, -0.05, -0.22);
+    xrSidearmModel.scale.setScalar(1.1);
+    xrSidearmModel.visible = false;
+    xrControllers[1].add(xrSidearmModel);
+    const xrRpgModel = rpgModel.clone(true);
+    xrRpgModel.position.set(0, -0.05, -0.22);
+    xrRpgModel.scale.setScalar(1.0);
+    xrRpgModel.visible = false;
+    xrControllers[1].add(xrRpgModel);
+    const xrBlockModel = heldBlockModel.clone(true);
+    xrBlockModel.position.set(0, -0.05, -0.22);
+    xrBlockModel.rotation.set(0.18, 0.45, 0.16);
+    xrBlockModel.scale.setScalar(1.2);
+    xrBlockModel.visible = false;
+    xrControllers[1].add(xrBlockModel);
+    const xrBlockMesh = xrBlockModel.children[0];
+    const xrSwordModel = swordModel.clone(true);
+    xrSwordModel.position.set(0, -0.05, -0.22);
+    xrSwordModel.rotation.set(0, 0, -0.35);
+    xrSwordModel.scale.setScalar(1.0);
+    xrSwordModel.visible = false;
+    xrControllers[1].add(xrSwordModel);
+    const xrBatModel = batModel.clone(true);
+    xrBatModel.position.set(0,-0.05,-0.22);
+    xrBatModel.rotation.set(0,0,-0.18);
+    xrBatModel.scale.setScalar(1.0);
+    xrBatModel.visible = false;
+    xrControllers[1].add(xrBatModel);
+    const xrHandModel = handModel.clone(true);
+    xrHandModel.position.set(-0.36, 0.28, 0.45);
+    xrHandModel.scale.setScalar(0.9);
+    xrHandModel.visible = false;
+    xrControllers[1].add(xrHandModel);
+
+    function selectItem(item){
+      selectedItem = item;
+      heldBlockMesh.material = voxelMaterials[item] || voxelMaterials.grass;
+      xrBlockMesh.material = voxelMaterials[item] || voxelMaterials.grass;
+      const desktop = !renderer.xr.isPresenting;
+      sidearmModel.visible = desktop && item === "sidearm";
+      rpgModel.visible = desktop && item === "rpg";
+      heldBlockModel.visible = desktop && (item === "grass" || item === "stone");
+      swordModel.visible = desktop && item === "sword";
+      batModel.visible = desktop && item === "bat";
+      handModel.visible = desktop && (item === "grass" || item === "stone" || item === "sword");
+    }
+
+    function removeDestructible(mesh){
+      scene.remove(mesh);
+      destructibleMeshes.delete(mesh);
+      if (mesh.userData && mesh.userData.voxelKey) voxelBlocks.delete(mesh.userData.voxelKey);
+      if (!resettableMeshes.has(mesh) && mesh.geometry) mesh.geometry.dispose();
+      for (let i=wallColliders.length-1; i>=0; i--){
+        if (wallColliders[i].mesh === mesh) wallColliders.splice(i, 1);
+      }
+    }
+
+    function civilianForObject(object){
+      if (!object) return null;
+      return civilians.find(civilian => civilian.group === object || civilian.group === object.parent) || null;
+    }
+
+    function removeCivilian(civilian){
+      scene.remove(civilian.group);
+      const geometries = new Set();
+      civilian.group.traverse(object => {
+        if (object.geometry) geometries.add(object.geometry);
+      });
+      for (const geometry of geometries) geometry.dispose();
+    }
+
+    function staggerCivilian(civilian, direction=null){
+      if (!civilians.includes(civilian)) return;
+      const away = direction ? direction.clone() : civilian.group.position.clone().sub(yawObject.position);
+      away.y = 0;
+      if (away.lengthSq() < 0.001) away.set(Math.random()-0.5,0,Math.random()-0.5);
+      away.normalize();
+      civilian.direction.copy(away);
+      civilian.knockdownSide = away.x < 0 ? -1 : 1;
+      civilian.stunTime = Math.max(civilian.stunTime,1.25);
+      civilian.wanderTime = civilian.stunTime;
+      civilian.blockedTime = civilian.stunTime;
+      moveWithCollisions(civilian.group.position,away.multiplyScalar(0.55),0.42,null,0,2);
+    }
+
+    function damageCivilian(civilian, damage){
+      if (!civilians.includes(civilian)) return;
+      civilian.health -= damage;
+      if (civilian.health > 0){
+        civilian.group.scale.setScalar(civilian.health === 1 ? 0.82 : 0.93);
+        staggerCivilian(civilian);
+        return;
+      }
+      removeCivilian(civilian);
+      civilians.splice(civilians.indexOf(civilian), 1);
+    }
+
+    function setAimRay(maxDistance, origin, direction){
+      if (origin && direction){
+        raycaster.set(origin, direction);
+      } else {
+        camera.updateMatrixWorld(true);
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      }
+      raycaster.near = 0;
+      raycaster.far = maxDistance;
+    }
+
+    function explodeAt(point, radius, directHit){
+      const doomed = [];
+      for (const mesh of destructibleMeshes){
+        const bounds = new THREE.Box3().setFromObject(mesh);
+        if (mesh === directHit || bounds.distanceToPoint(point) <= radius){
+          doomed.push(mesh);
+        }
+      }
+      doomed.forEach(removeDestructible);
+
+      const directCivilian = civilianForObject(directHit);
+      for (const civilian of [...civilians]){
+        if (civilian === directCivilian || civilian.group.position.distanceTo(point) <= radius + 0.7){
+          damageCivilian(civilian, radius > 1 ? 3 : 1);
+        }
+      }
+
+      const flash = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 16, 12),
+        new THREE.MeshBasicMaterial({ color:0xffa23b, transparent:true, opacity:0.85, depthWrite:false, wireframe:true, side:THREE.DoubleSide })
+      );
+      flash.position.copy(point);
+      flash.scale.setScalar(0.1);
+      scene.add(flash);
+      explosions.push({ mesh:flash, age:0, duration:0.42, radius:Math.max(radius, 0.55) });
+    }
+
+    function fireSidearm(origin, direction){
+      setAimRay(150, origin, direction);
+      const targets = Array.from(destructibleMeshes).concat(civilians.map(civilian => civilian.group));
+      const hit = raycaster.intersectObjects(targets, true)[0];
+      if (!hit) return;
+      const civilian = civilianForObject(hit.object);
+      if (civilian) damageCivilian(civilian, 1);
+      else explodeAt(hit.point, 0, hit.object);
+    }
+
+    function swingSword(origin, direction){
+      setAimRay(3.2, origin, direction);
+      const targets = Array.from(destructibleMeshes).concat(civilians.map(civilian => civilian.group));
+      const hit = raycaster.intersectObjects(targets, true)[0];
+      if (hit) damageCivilian(civilianForObject(hit.object), 1);
+    }
+
+    function mineBlock(origin, direction){
+      setAimRay(8, origin, direction);
+      const hit = raycaster.intersectObjects(Array.from(destructibleMeshes), false)[0];
+      if (hit) removeDestructible(hit.object);
+    }
+
+    function placeBlock(origin, direction){
+      if (selectedItem !== "grass" && selectedItem !== "stone") return;
+      setAimRay(32, origin, direction);
+      const hit = raycaster.intersectObjects(Array.from(destructibleMeshes), false)[0];
+      let target;
+      if (hit && hit.face){
+        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+        target = hit.point.clone().addScaledVector(normal, 0.51);
+      } else {
+        const groundPoint = new THREE.Vector3();
+        const groundPlane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+        const groundHit = raycaster.ray.intersectPlane(groundPlane,groundPoint);
+        target = groundHit && raycaster.ray.origin.distanceTo(groundPoint) <= 32 ?
+          groundPoint : raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction,12);
+      }
+      const center = new THREE.Vector3(
+        Math.floor(target.x) + 0.5,
+        Math.floor(target.y) + 0.5,
+        Math.floor(target.z) + 0.5
+      );
+      if (center.x < -WORLD_HALF_X + 0.5 || center.x > WORLD_HALF_X - 0.5 ||
+          center.z < -WORLD_HALF_Z + 0.5 || center.z > WORLD_HALF_Z - 0.5 ||
+          center.y < 0.5 || center.y > MAX_BUILD_HEIGHT - 0.5) return;
+
+      const key = `${center.x},${center.y},${center.z}`;
+      if (voxelBlocks.has(key)) return;
+      const collider = {
+        minX:center.x-0.5, maxX:center.x+0.5,
+        minZ:center.z-0.5, maxZ:center.z+0.5,
+        minY:center.y-0.5, maxY:center.y+0.5
+      };
+      const intersectsCollider = wallColliders.some(existing =>
+        existing.minX < collider.maxX && existing.maxX > collider.minX &&
+        existing.minZ < collider.maxZ && existing.maxZ > collider.minZ &&
+        (existing.minY === undefined || (collider.minY < existing.maxY && collider.maxY > existing.minY))
+      );
+      if (intersectsCollider) return;
+
+      const playerBottom = yawObject.position.y - PLAYER_Y;
+      const playerTop = yawObject.position.y + 0.12;
+      if (collider.minY < playerTop && collider.maxY > playerBottom &&
+          circleIntersectsAABB(yawObject.position.x,yawObject.position.z,collider,PLAYER_R)) return;
+      if (civilians.some(civilian =>
+        collider.minY < 2 && collider.maxY > 0 &&
+        circleIntersectsAABB(civilian.group.position.x,civilian.group.position.z,collider,0.42)
+      )) return;
+
+      const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), voxelMaterials[selectedItem]);
+      block.position.copy(center);
+      block.userData.voxelKey = key;
+      registerDestructible(block, false);
+      voxelBlocks.set(key, block);
+      wallColliders.push({ ...collider, mesh:block });
+    }
+
+    function launchRocket(origin, direction){
+      if (!origin || !direction){
+        camera.updateMatrixWorld(true);
+        origin = camera.getWorldPosition(new THREE.Vector3());
+        direction = camera.getWorldDirection(new THREE.Vector3());
+      }
+      direction = direction.clone().normalize();
+      const rocket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.065, 0.42, 8),
+        new THREE.MeshStandardMaterial({ color:0xff7545, emissive:0x8c210c, emissiveIntensity:0.7, metalness:0.25, roughness:0.45 })
+      );
+      rocket.position.copy(origin).addScaledVector(direction, 0.8);
+      rocket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+      scene.add(rocket);
+      rockets.push({ mesh:rocket, direction, age:0 });
+    }
+
+    const xrTriggerState = new Map();
+    const xrButtonState = new Map();
+    renderer.xr.addEventListener("sessionend", () => {
+      xrTriggerState.clear();
+      xrButtonState.clear();
+    });
+
+    function buttonJustPressed(source, buttonIndex, state){
+      const key = `${source.handedness}:${buttonIndex}`;
+      const pressed = Boolean(source.gamepad.buttons[buttonIndex]?.pressed);
+      const wasPressed = state.get(key) || false;
+      state.set(key, pressed);
+      return pressed && !wasPressed;
+    }
+
+    function updateXRWeaponInput(){
+      const session = renderer.xr.getSession();
+      if (!session) return;
+      for (let i=0; i<session.inputSources.length; i++){
+        const source = session.inputSources[i];
+        if (!source.gamepad) continue;
+        const rightPrimary = source.handedness === "right" && buttonJustPressed(source, 4, xrButtonState);
+        const rightSecondary = source.handedness === "right" && buttonJustPressed(source, 5, xrButtonState);
+        const leftPrimary = source.handedness === "left" && buttonJustPressed(source, 4, xrButtonState);
+        const leftSecondary = source.handedness === "left" && buttonJustPressed(source, 5, xrButtonState);
+        const leftStickClick = source.handedness === "left" && buttonJustPressed(source, 3, xrButtonState);
+        if (leftStickClick) jumpPlayer();
+        if (rightPrimary) interact();
+        if (rightSecondary) cycleWeapon();
+        if (leftPrimary) toggleBarricade();
+        if (leftSecondary) reloadWeapon();
+
+        const triggerPressed = Boolean(source.gamepad.buttons[0]?.pressed);
+        const wasPressed = xrTriggerState.get(source.handedness) || false;
+        if (triggerPressed && !wasPressed){
+          const controller = xrControllers[i];
+          if (controller && source.handedness === "right"){
+            const origin = controller.getWorldPosition(new THREE.Vector3());
+            const direction = controller.getWorldDirection(new THREE.Vector3());
+            fireWeapon(origin,direction);
+          }
+        }
+        xrTriggerState.set(source.handedness, triggerPressed);
+      }
+    }
+
+    function useSelectedItem(origin, direction){
+      fireWeapon(origin,direction);
+    }
+
+    addEventListener("mousedown", e => {
+      if (renderer.xr.isPresenting || e.target.closest("button,a")) return;
+      if (e.button === 0) fireWeapon();
+    });
+    addEventListener("contextmenu", e => {
+      if (isLocked && !renderer.xr.isPresenting) e.preventDefault();
+    });
+
+    function updateWeapons(dt){
+      for (let i=rockets.length-1; i>=0; i--){
+        const rocket = rockets[i];
+        const step = 25 * dt;
+        rocket.age += dt;
+        raycaster.set(rocket.mesh.position, rocket.direction);
+        raycaster.near = 0;
+        raycaster.far = step + 0.12;
+        const targets = Array.from(destructibleMeshes).concat(civilians.map(civilian => civilian.group));
+        const hit = raycaster.intersectObjects(targets, true)[0];
+        if (hit || rocket.age >= 3.5){
+          const point = hit ? hit.point : rocket.mesh.position;
+          scene.remove(rocket.mesh);
+          rocket.mesh.geometry.dispose();
+          rocket.mesh.material.dispose();
+          explodeAt(point, 8, hit ? hit.object : null);
+          rockets.splice(i, 1);
+          continue;
+        }
+        rocket.mesh.position.addScaledVector(rocket.direction, step);
+      }
+
+      for (let i=explosions.length-1; i>=0; i--){
+        const explosion = explosions[i];
+        explosion.age += dt;
+        const t = Math.min(1, explosion.age / explosion.duration);
+        explosion.mesh.scale.setScalar(Math.max(0.1, explosion.radius * t));
+        explosion.mesh.material.opacity = 0.85 * (1 - t);
+        if (t >= 1){
+          scene.remove(explosion.mesh);
+          explosion.mesh.geometry.dispose();
+          explosion.mesh.material.dispose();
+          explosions.splice(i, 1);
+        }
+      }
+    }
+
+    function resetEnvironment(){
+      for (const mesh of [...destructibleMeshes]){
+        if (!resettableMeshes.has(mesh)) removeDestructible(mesh);
+      }
+      for (const mesh of resettableMeshes){
+        scene.add(mesh);
+        destructibleMeshes.add(mesh);
+      }
+      wallColliders.length = 0;
+      wallColliders.push(...resettableColliders);
+      resetCollegeDoors();
+      drivenVehicle = null;
+      thirdPersonVehicleCamera = false;
+      pitchObject.position.set(0,0,0);
+      pitchObject.rotation.set(0,0,0);
+      for (const vehicle of vehicles){
+        vehicle.group.position.copy(vehicle.initialPosition);
+        vehicle.group.rotation.y = vehicle.initialYaw;
+        vehicle.speed = 0;
+        vehicle.impactTimer = 0;
+        vehicle.impactStrength = 0;
+        vehicle.body.rotation.x = 0;
+        for (const wheel of vehicle.wheels) wheel.rotation.x = 0;
+        for (const wheel of vehicle.frontWheels) wheel.rotation.y = 0;
+        updateVehicleCollider(vehicle);
+        wallColliders.push(vehicle.collider);
+      }
+      voxelBlocks.clear();
+
+      for (const rocket of rockets){
+        scene.remove(rocket.mesh);
+        rocket.mesh.geometry.dispose();
+        rocket.mesh.material.dispose();
+      }
+      rockets.length = 0;
+      for (const explosion of explosions){
+        scene.remove(explosion.mesh);
+        explosion.mesh.geometry.dispose();
+        explosion.mesh.material.dispose();
+      }
+      explosions.length = 0;
+
+      for (const civilian of civilians) removeCivilian(civilian);
+      civilians.length = 0;
+      for (const zombie of zombies) scene.remove(zombie.group);
+      zombies.length = 0;
+      for (const barricade of barricades){
+        setBarricadeBuilt(barricade,false);
+        barricade.health = barricade.maxHealth;
+        barricade.attackCooldown = 0;
+        barricade.lastWarningHealth = barricade.maxHealth;
+      }
+      if (mysteryBox){
+        mysteryBox.openTimer = 0;
+        mysteryBox.angle = 0;
+        mysteryBox.lidPivot.rotation.x = 0;
+      }
+      survival.health = survival.maxHealth;
+      survival.coins = 500;
+      survival.wave = 0;
+      survival.gameOver = false;
+      for (const weaponId of Object.keys(weaponInventory)) delete weaponInventory[weaponId];
+      equippedWeapon = "bat";
+      weaponUpgradeLevel = 0;
+      weaponFireCooldown = 0;
+      gameMessage = "";
+      gameMessageTimer = 0;
+      syncEquippedWeapon();
+      waveSpawnQueue = 0;
+      waveSpawnTimer = 0;
+      waveBreakTimer = 0;
+      waveIntermissionActive = false;
+      playerAttackCooldown = 0;
+      playerDamageCooldown = 0;
+      playerDamageFlash = 0;
+      batSwingTimer = 0;
+      yawObject.position.set(0, PLAYER_Y, -8);
+      yawObject.rotation.set(0,Math.PI,0);
+      thirdPersonMode = false;
+      camera.position.set(0,0,0);
+      playerAvatarRoot.rotation.set(0,Math.PI,0);
+      playerAvatarRoot.position.y = -PLAYER_Y;
+      avatarMotion.phase = 0;
+      avatarMotion.bob = 0;
+      pitchObject.rotation.set(0,0,0);
+      playerVerticalVelocity = 0;
+      playerGrounded = true;
+      keys.w = keys.a = keys.s = keys.d = keys.shift = false;
+      selectedItem = "bat";
+      selectItem(selectedItem);
+      if (survival.started) startNextWave();
+      else hud.textContent = "WASD + mouse | Hold Shift to sprint | Space to jump | V view";
+    }
+
+    resetBtn.addEventListener("click", resetEnvironment);
+
+    // ===================== AUDIO (Quest-friendly tweaks) =====================
+    let audioCtx, master;
+    const sources = []; // { roomIndex, cornerIndex, node, baseGain, currentGain }
+
+    function playGameplayTone(frequency,duration,type="triangle",volume=0.07){
+      if (!audioCtx || !master) return;
+      const now = audioCtx.currentTime;
+      const oscillator = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency,now);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(35,frequency*0.52),now+duration);
+      gain.gain.setValueAtTime(volume,now);
+      gain.gain.exponentialRampToValueAtTime(0.001,now+duration);
+      oscillator.connect(gain);
+      gain.connect(master);
+      oscillator.start(now);
+      oscillator.stop(now+duration);
+    }
+
+    async function loadBuffer(ctx, url, progress){
+      const res = await fetch(url);
+      if(!res.ok) throw new Error(`Audio fetch failed (${res.status}) for: ${url}`);
+      const arr = await res.arrayBuffer();
+      const buf = await ctx.decodeAudioData(arr);
+      progress?.();
+      return buf;
+    }
+
+    function createCornerSource(ctx, buffer, worldPos){
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0;
+
+      const panner = ctx.createPanner();
+      panner.panningModel = "equalpower";
+      panner.distanceModel = "inverse";
+      panner.refDistance = 18;
+      panner.maxDistance = 650;
+      panner.rolloffFactor = 0.18;
+
+      panner.positionX.value = worldPos.x;
+      panner.positionY.value = worldPos.y;
+      panner.positionZ.value = worldPos.z;
+
+      src.connect(gain);
+      gain.connect(panner);
+      panner.connect(master);
+
+      src.start();
+      return { src, gain, panner };
+    }
+
+    const MIN_CORNER_REL = 0.10;
+    const CURVE_POW = 1.65;
+
+    function roomCornerMix(listenerPos, corners){
+      const dx = corners[0].x - corners[3].x;
+      const dz = corners[0].z - corners[3].z;
+      const maxD = Math.sqrt(dx*dx + dz*dz);
+
+      const raw = [];
+      let sum = 0;
+      for (let i=0;i<4;i++){
+        const ddx = listenerPos.x - corners[i].x;
+        const ddz = listenerPos.z - corners[i].z;
+        const d = Math.sqrt(ddx*ddx + ddz*ddz);
+
+        const clos = 1 - clamp(d / maxD, 0, 1);
+        const shaped = Math.pow(Math.max(0, clos), CURVE_POW);
+        const v = MIN_CORNER_REL + (1 - MIN_CORNER_REL) * shaped;
+        raw.push(v);
+        sum += v;
+      }
+      const scale = (sum > 1e-6) ? (4.0 / sum) : 1.0;
+      return raw.map(v => v * scale);
+    }
+
+    const DOOR_BLEND = 160;
+
+    function currentRoomIndex(pos){
+      let nearest = 0;
+      let nearestDistance = Infinity;
+      for (let i=0; i<roomCenters.length; i++){
+        const distance = pos.distanceToSquared(roomCenters[i]);
+        if (distance < nearestDistance){
+          nearest = i;
+          nearestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+
+    function doorwayRoomWeights(pos, roomIdx){
+      const w = new Array(ROOM_COUNT).fill(0);
+      w[roomIdx] = 1;
+
+      const nearestDistance = Math.sqrt(pos.distanceToSquared(roomCenters[roomIdx]));
+      for (let i=0; i<roomCenters.length; i++){
+        if (i === roomIdx) continue;
+        const distance = Math.sqrt(pos.distanceToSquared(roomCenters[i]));
+        const gap = distance - nearestDistance;
+        if (gap < DOOR_BLEND){
+          w[i] = (1 - clamp(gap/DOOR_BLEND, 0, 1))*0.75;
+        }
+      }
+      return w;
+    }
+
+    function applyAudio(dt){
+      if (!audioCtx) return;
+
+      const p = yawObject.position;
+      audioCtx.listener.positionX.value = p.x;
+      audioCtx.listener.positionY.value = p.y;
+      audioCtx.listener.positionZ.value = p.z;
+
+      const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion).normalize();
+      audioCtx.listener.forwardX.value = fwd.x;
+      audioCtx.listener.forwardY.value = fwd.y;
+      audioCtx.listener.forwardZ.value = fwd.z;
+      audioCtx.listener.upX.value = 0;
+      audioCtx.listener.upY.value = 1;
+      audioCtx.listener.upZ.value = 0;
+
+      const roomIdx = currentRoomIndex(p);
+      const roomW = doorwayRoomWeights(p, roomIdx);
+      const follow = clamp(dt * 10.0, 0, 1);
+
+      for (const s of sources){
+        const gate = roomW[s.roomIndex] || 0;
+        if (gate <= 0.0001){
+          s.currentGain = lerp(s.currentGain, 0, follow);
+          s.node.gain.gain.value = s.currentGain;
+          continue;
+        }
+
+        const corners = roomCorners[s.roomIndex];
+        const mix = roomCornerMix(p, corners);
+        const cornerW = mix[s.cornerIndex];
+
+        const target = s.baseGain * gate * cornerW;
+        s.currentGain = lerp(s.currentGain, target, follow);
+        s.node.gain.gain.value = s.currentGain;
+      }
+    }
+
+    // ===================== WebXR Enter VR button =====================
+    const vrBtn = document.createElement("button");
+    vrBtn.textContent = "Enter VR";
+    vrBtn.disabled = true;
+    vrBtn.style.position = "fixed";
+    vrBtn.style.right = "12px";
+    vrBtn.style.bottom = "12px";
+    vrBtn.style.zIndex = "6";
+    vrBtn.style.borderRadius = "14px";
+    vrBtn.style.padding = "10px 14px";
+    vrBtn.style.fontWeight = "800";
+    vrBtn.style.display = "none";
+    document.body.appendChild(vrBtn);
+
+    async function refreshVRButton(){
+      if (!navigator.xr){
+        vrBtn.disabled = true;
+        vrBtn.textContent = "WebXR not available";
+        return;
+      }
+      try{
+        const ok = await navigator.xr.isSessionSupported("immersive-vr");
+        vrBtn.disabled = !ok;
+        vrBtn.textContent = ok ? "Enter VR" : "VR not supported";
+      }catch(e){
+        vrBtn.disabled = true;
+        vrBtn.textContent = "VR check failed";
+      }
+    }
+
+    vrBtn.addEventListener("click", async () => {
+      try{
+        const session = await navigator.xr.requestSession("immersive-vr", {
+          optionalFeatures: ["local-floor", "bounded-floor"]
+        });
+        renderer.xr.setReferenceSpaceType("local-floor");
+        await renderer.xr.setSession(session);
+        if (document.pointerLockElement) document.exitPointerLock?.();
+      }catch(err){
+        setStatus("ERROR entering VR:\n" + (err?.message ? err.message : String(err)));
+      }
+    });
+
+    // ===================== ✅ VR locomotion (fixed direction basis) =====================
+    const MOVE_DEADZONE = 0.18;
+    const SNAP_DEADZONE = 0.65;
+    const SNAP_ANGLE = Math.PI / 6; // 30°
+    let snapCooldown = 0;
+
+    function getAxesForHand(handedness){
+      const session = renderer.xr.getSession?.();
+      if (!session) return null;
+      for (const src of session.inputSources){
+        if (!src || !src.gamepad) continue;
+        if (src.handedness !== handedness) continue;
+        const axes = src.gamepad.axes || [];
+        if (axes.length >= 2){
+          const a0 = axes[0], a1 = axes[1];
+          const a2 = axes[2], a3 = axes[3];
+          const m01 = (a0*a0 + a1*a1);
+          const m23 = (a2!==undefined && a3!==undefined) ? (a2*a2 + a3*a3) : -1;
+          if (m23 > m01) return { x: a2 || 0, y: a3 || 0, raw: axes };
+          return { x: a0 || 0, y: a1 || 0, raw: axes };
+        }
+      }
+      return null;
+    }
+
+    // Helper: normalize stick so diagonals aren't faster
+    function stickVector(x, y, deadzone){
+      const mag = Math.sqrt(x*x + y*y);
+      if (mag <= deadzone) return { x:0, y:0, mag:0 };
+      const inv = 1 / mag;
+      return { x:x*inv, y:y*inv, mag };
+    }
+
+    function applyVRLocomotion(dt){
+      if (!renderer.xr.isPresenting) return;
+
+      const left = getAxesForHand("left");
+      const right = getAxesForHand("right");
+
+      const lx = left ? left.x : 0;
+      const ly = left ? left.y : 0;
+      const rx = right ? right.x : 0;
+
+      // ✅ Use rig yaw (yawObject) as movement basis.
+      // This stays consistent with snap turn and avoids "weird directions".
+      const rigQuat = yawObject.quaternion;
+
+      const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(rigQuat);
+      fwd.y = 0; fwd.normalize();
+
+      const rgt = new THREE.Vector3(1,0,0).applyQuaternion(rigQuat);
+      rgt.y = 0; rgt.normalize();
+
+      // normalized stick
+      const s = stickVector(lx, ly, MOVE_DEADZONE);
+      if (s.mag > 0){
+        const speed = 4.2;
+        const move = new THREE.Vector3();
+        // note: ly is usually +down, so forward is (-ly)
+        move.addScaledVector(rgt, s.x * speed * dt);
+        move.addScaledVector(fwd, (-s.y) * speed * dt);
+        movePlayerWithCollisions(move);
+      }
+
+      // snap turn (rig yaw) stays aligned with movement basis
+      snapCooldown = Math.max(0, snapCooldown - dt);
+      if (snapCooldown <= 0 && Math.abs(rx) > SNAP_DEADZONE){
+        yawObject.rotation.y -= Math.sign(rx) * SNAP_ANGLE;
+        snapCooldown = 0.28;
+      }
+
+    }
+
+    // ===================== Loading progress helper =====================
+    function setProgressPhase(phase, done, total){
+      const pct = total > 0 ? (done / total) * 100 : 0;
+      showProgress(`${phase} (${done}/${total})`, pct);
+    }
+
+    // ---------------- Start ----------------
+    startBtn.addEventListener("click", async () => {
+      try{
+        startBtn.disabled = true;
+        hideProgress();
+        vrBtn.style.display = "none";
+
+        setStatus("Starting…\n(Desktop) requesting pointer lock…");
+        requestLock();
+
+        // Audio context (Quest-friendly latency hint)
+        setStatus("Creating AudioContext…");
+        showProgress("Creating audio engine…", 0);
+
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
+        await audioCtx.resume();
+
+        master = audioCtx.createGain();
+        master.gain.value = 0.75;
+        master.connect(audioCtx.destination);
+
+        // Audio files (48) sequential
+        const urls = [];
+        for (let roomId=1; roomId<=ROOM_COUNT; roomId++){
+          for (let corner=1; corner<=4; corner++){
+            urls.push(asset(`audio/room${roomId}-${corner}.mp3`));
+          }
+        }
+
+        let audDone = 0;
+        const AUD_TOTAL = urls.length;
+        setStatus("Loading storm ambience…");
+        showProgress("Loading ambience… (0/48)", 0);
+
+        const buffers = [];
+        for (const u of urls){
+          const buf = await loadBuffer(audioCtx, u, () => {
+            audDone++;
+            setProgressPhase("Loading ambience…", audDone, AUD_TOTAL);
+          });
+          buffers.push(buf);
+        }
+
+        // Create sources
+        setStatus("Preparing campus ambience…");
+        showProgress("Starting ambience…", 100);
+
+        let k = 0;
+        for (let roomIndex=0; roomIndex<ROOM_COUNT; roomIndex++){
+          const corners = roomCorners[roomIndex];
+          for (let cornerIndex=0; cornerIndex<4; cornerIndex++){
+            const buf = buffers[k++];
+            const node = createCornerSource(audioCtx, buf, corners[cornerIndex]);
+            sources.push({
+              roomIndex,
+              cornerIndex,
+              node,
+              baseGain: 1.0,
+              currentGain: 0
+            });
+          }
+        }
+
+        setStatus("Loading the playable character, zombie and supplied weapon models…");
+        showProgress("Loading game models and textures…", 92);
+        await startSurvival();
+
+        hideProgress();
+        setStatus("Survival ready.\nThe first wave is approaching.\n\nTap 'Enter VR' (Quest Browser) when ready.");
+        crosshair.style.display = "block";
+        fadeOverlayOut();
+
+        vrBtn.style.display = "block";
+        resetBtn.style.display = "block";
+        await refreshVRButton();
+
+      }catch(err){
+        hideProgress();
+        setStatus(
+          "ERROR\n\n" + (err?.message ? err.message : String(err)) +
+          "\n\nFixes:\n" +
+          "- Serve this folder over HTTP, not file://\n" +
+          "- Check DevTools → Network for the failing asset URL\n"
+        );
+        startBtn.disabled = false;
+      }
+    });
+
+    // ---------------- Animate loop (WebXR-safe) ----------------
+    const clock = new THREE.Clock();
+    const vel = new THREE.Vector3();
+    const moveDirVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    const forwardTmp = new THREE.Vector3();
+    const upVec = new THREE.Vector3(0,1,0);
+
+    function updateWeather(dt){
+      skyDome.position.set(yawObject.position.x,0,yawObject.position.z);
+      rain.position.set(yawObject.position.x,0,yawObject.position.z);
+      for (let i=0; i<RAIN_COUNT; i++){
+        const offset = i*6;
+        const driftX = 1.5*dt;
+        const driftZ = 0.35*dt;
+        rainPositions[offset] += driftX;
+        rainPositions[offset+1] -= rainSpeeds[i]*dt;
+        rainPositions[offset+2] += driftZ;
+        rainPositions[offset+3] += driftX;
+        rainPositions[offset+4] -= rainSpeeds[i]*dt;
+        rainPositions[offset+5] += driftZ;
+        if (rainPositions[offset+1] < -1){
+          const x = (Math.random()-0.5)*110;
+          const y = 20+Math.random()*24;
+          const z = (Math.random()-0.5)*110;
+          rainPositions[offset] = x;
+          rainPositions[offset+1] = y;
+          rainPositions[offset+2] = z;
+          rainPositions[offset+3] = x+0.12;
+          rainPositions[offset+4] = y-0.9;
+          rainPositions[offset+5] = z+0.035;
+        }
+      }
+      rainGeometry.attributes.position.needsUpdate = true;
+
+      lightningTimer -= dt;
+      if (lightningTime > 0){
+        lightningTime = Math.max(0,lightningTime-dt);
+        lightning.intensity = lightningTime > 0.1 ? 1.7 : 0.8;
+      } else {
+        lightning.intensity = 0;
+        if (lightningTimer <= 0){
+          lightningTime = 0.22;
+          lightningTimer = 15+Math.random()*22;
+        }
+      }
+    }
+
+    function frame(){
+      const dt = Math.min(0.05, clock.getDelta());
+      avatarFrameStart.copy(yawObject.position);
+      playerAttackCooldown = Math.max(0,playerAttackCooldown-dt);
+      playerDamageCooldown = Math.max(0,playerDamageCooldown-dt);
+      playerDamageFlash = Math.max(0,playerDamageFlash-dt);
+      damageFlashElement.style.opacity = String(playerDamageFlash*0.75);
+      weaponFireCooldown = Math.max(0,weaponFireCooldown-dt);
+      gameMessageTimer = Math.max(0,gameMessageTimer-dt);
+      updateBatSwing(dt);
+
+      if (!renderer.xr.isPresenting){
+        sidearmModel.visible = !thirdPersonMode && !survival.gameOver &&
+          ["pistol","shotgun","rifle"].includes(equippedWeapon) &&
+          !(equippedWeapon === "pistol" && suppliedPistolFirstPerson);
+        rpgModel.visible = !thirdPersonMode && !survival.gameOver && equippedWeapon === "launcher";
+        heldBlockModel.visible = false;
+        swordModel.visible = false;
+        handModel.visible = false;
+        batModel.visible = !thirdPersonMode && !survival.gameOver && equippedWeapon === "bat" &&
+          !suppliedBatFirstPerson;
+        if (!survival.gameOver){
+          updatePlayerVertical(dt);
+          const speed = keys.shift ? 8.5 : 4.9;
+          moveDirVec.set(0,0,0);
+          if(keys.w) moveDirVec.z += 1;
+          if(keys.s) moveDirVec.z -= 1;
+          if(keys.a) moveDirVec.x -= 1;
+          if(keys.d) moveDirVec.x += 1;
+          if (moveDirVec.lengthSq() > 0) moveDirVec.normalize();
+
+          forwardTmp.set(0,0,-1).applyQuaternion(yawObject.quaternion);
+          forwardTmp.y = 0;
+          forwardTmp.normalize();
+          rightVec.copy(forwardTmp).cross(upVec).normalize();
+
+          vel.set(0,0,0);
+          vel.addScaledVector(forwardTmp, moveDirVec.z * speed * dt);
+          vel.addScaledVector(rightVec,  moveDirVec.x * speed * dt);
+          movePlayerWithCollisions(vel);
+        }
+      } else {
+        sidearmModel.visible = false;
+        rpgModel.visible = false;
+        heldBlockModel.visible = false;
+        swordModel.visible = false;
+        handModel.visible = false;
+        batModel.visible = false;
+        const session = renderer.xr.getSession();
+        const hasRightController = Boolean(session && session.inputSources.some(source => source.handedness === "right"));
+        xrSidearmModel.visible = hasRightController && !survival.gameOver &&
+          ["pistol","shotgun","rifle"].includes(equippedWeapon);
+        xrRpgModel.visible = hasRightController && !survival.gameOver && equippedWeapon === "launcher";
+        xrBlockModel.visible = false;
+        xrSwordModel.visible = false;
+        xrBatModel.visible = hasRightController && !survival.gameOver && equippedWeapon === "bat";
+        xrHandModel.visible = false;
+        if (!survival.gameOver){
+          updatePlayerVertical(dt);
+          applyVRLocomotion(dt);
+        }
+        updateXRWeaponInput();
+      }
+
+      updateZombies(dt);
+      updateWaveSpawner(dt);
+      updateMysteryBox(dt);
+      updateSurvivalHud();
+      updateCollegeDoors(dt);
+      updateWeather(dt);
+      const avatarSpeed = Math.hypot(
+        yawObject.position.x-avatarFrameStart.x,
+        yawObject.position.z-avatarFrameStart.z
+      )/Math.max(dt,0.001);
+      updatePlayerAvatar(dt,avatarSpeed);
+      updatePlayerCamera(dt);
+      if (audioCtx) applyAudio(dt);
+
+      renderer.render(scene, camera);
+    }
+
+    renderer.setAnimationLoop(frame);
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
