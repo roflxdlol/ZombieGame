@@ -1,129 +1,217 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>North Devon College: The Outbreak</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090e14">
+  <meta name="description" content="North Devon College: The Outbreak — an atmospheric survival horror game.">
+  <title>THE OUTBREAK | Survival Protocol</title>
   <style>
-    html,body{margin:0;height:100%;background:#0b0f1b;color:#e9f1ff;font-family:system-ui, -apple-system, Segoe UI, Roboto, sans-serif;}
-    #overlay{
-      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-      background:rgba(4,8,13,.78);backdrop-filter: blur(8px);
-      z-index: 10;
-      opacity: 1;
-    }
-    .panel{
-      width:min(940px,92vw);background:rgba(17,24,31,.96);border:1px solid #586674;border-radius:12px;
-      padding:18px;box-shadow:0 18px 56px rgba(0,0,0,.62);
-    }
-    button{
-      background:#b9c9ce;border:none;color:#101619;font-weight:700;padding:10px 14px;border-radius:8px;
-      cursor:pointer;
-    }
-    button:disabled{opacity:.6;cursor:not-allowed}
-    .hint{opacity:.85;line-height:1.4}
-    #hud{
-      position:fixed;left:12px;bottom:12px;opacity:.85;font-size:13px;z-index: 5;
-      background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.14);
-      padding:8px 10px;border-radius:12px;white-space:pre;
-      max-width:min(520px,92vw);
-    }
-    #resetBtn{
-      position:fixed;right:12px;top:12px;z-index:6;display:none;
-    }
-    #mapAttribution{
-      position:fixed;right:12px;bottom:62px;z-index:5;
-      padding:6px 9px;border-radius:9px;background:rgba(0,0,0,.35);
-      font-size:11px;opacity:.8;
-    }
-    #mapAttribution a{color:#bdeafa}
-    #status{
-      margin-top:12px;
-      padding:10px 12px;
-      border-radius:12px;
-      border:1px solid rgba(255,255,255,.18);
-      background:rgba(0,0,0,.22);
-      font-size:13px;
-      line-height:1.35;
-      white-space:pre-wrap;
-      display:none;
-    }
-    .barWrap{
-      margin-top:12px;
-      border-radius:999px;
-      border:1px solid rgba(255,255,255,.18);
-      background:rgba(0,0,0,.22);
-      overflow:hidden;
-      height:14px;
-      display:none;
-    }
-    .barFill{
-      height:100%;
-      width:0%;
-      background:linear-gradient(90deg, rgba(102,217,255,.35), rgba(102,217,255,1));
-      transition:width .12s linear;
-    }
-    .barLabel{
-      margin-top:8px;
-      font-size:12px;
-      opacity:.85;
-      display:none;
-    }
-    #crosshair{
-      position:fixed;left:50%;top:50%;width:16px;height:16px;z-index:4;
-      transform:translate(-50%,-50%);pointer-events:none;display:none;
-    }
-    #crosshair::before,#crosshair::after{
-      content:"";position:absolute;background:#fff;box-shadow:0 0 4px #000;
-    }
-    #crosshair::before{left:7px;top:1px;width:2px;height:14px}
-    #crosshair::after{left:1px;top:7px;width:14px;height:2px}
-    #damageFlash{
-      position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;
-      background:radial-gradient(ellipse at center,transparent 35%,rgba(130,20,20,.62) 100%);
-    }
-    canvas{display:block}
-  </style>
+
+:root{--ink:#071016;--glass:rgba(9,17,23,.89);--line:rgba(173,198,192,.24);--paper:#ecf0e9;--muted:#9caeac;--blood:#df684f;--accent:#d0bd87;--signal:#e15a42;--mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0d1419;color:var(--paper);font-family:Inter,Segoe UI,Arial,sans-serif}
+canvas{display:block}
+button,select,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#screenGrain{pointer-events:none;position:fixed;inset:0;z-index:3;opacity:.22;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.18' filter='url(%23n)'/%3E%3C/svg%3E");mix-blend-mode:soft-light}
+#cinemaBars{pointer-events:none;position:fixed;inset:0;z-index:2;box-shadow:inset 0 0 145px 50px rgba(0,0,0,.24)}
+#overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;background:linear-gradient(95deg,rgba(4,9,12,.97) 0%,rgba(6,12,16,.87) 46%,rgba(7,11,12,.68) 100%),radial-gradient(ellipse at 70% 30%,rgba(128,71,40,.17),transparent 60%);transition:opacity .65s ease;backdrop-filter:blur(5px)}
+#overlay::before{content:"";pointer-events:none;position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,#ba4536 45%,transparent);opacity:.7}
+.menuWrap{position:relative;width:min(1180px,100%);min-height:590px;border:1px solid rgba(209,217,197,.24);background:linear-gradient(117deg,rgba(9,18,23,.89),rgba(11,18,21,.68));box-shadow:0 38px 150px rgba(0,0,0,.67),inset 0 0 0 1px rgba(255,255,255,.015);border-radius:2px;overflow:hidden}
+.menuWrap::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,transparent 49.8%,rgba(192,130,85,.05) 50%,transparent 50.1%),radial-gradient(circle at 79% 50%,rgba(233,123,66,.12),transparent 43%)}
+.topline,.menuBottom{position:relative;display:flex;align-items:center;gap:12px;font:700 10px var(--mono);letter-spacing:2.3px;color:#a7b7b6;padding:17px 34px;border-bottom:1px solid var(--line)}
+.topline .topRight{margin-left:auto;color:var(--blood)}
+.signalBlink,.pulseDot{width:7px;height:7px;border-radius:50%;background:var(--blood);box-shadow:0 0 14px var(--blood);flex:none;animation:blink 2s infinite}
+@keyframes blink{0%,75%,100%{opacity:1}85%{opacity:.28}}
+.menuContent{position:relative;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(250px,.67fr);min-height:510px}
+.menuPrimary{padding:54px 54px 48px;position:relative}
+.eyebrow,.metaLabel{font:700 10px var(--mono);letter-spacing:2.1px;color:var(--accent)}
+.eyebrow{margin:0 0 15px}
+.titleMark{display:flex;flex-direction:column;align-items:flex-start;line-height:.78;letter-spacing:-3px;font-family:Impact,Haettenschweiler,"Arial Narrow Bold",sans-serif;color:#e6ece7;text-shadow:0 10px 26px #000;transform:scaleX(.96);transform-origin:left}
+.titleMark span{font-size:clamp(52px,7vw,78px);font-weight:900}
+.titleMark strong{font-size:clamp(69px,8.5vw,116px);font-weight:900;letter-spacing:-4px;color:#e0e5df}
+.slashRule{height:3px;width:90px;background:var(--blood);margin:31px 0 19px;box-shadow:0 0 16px rgba(228,93,65,.55)}
+.menuPrimary h1{font-size:clamp(17px,1.7vw,23px);line-height:1.23;letter-spacing:1.5px;font-weight:700;margin:0 0 20px}
+.menuPrimary h1 em{font-style:normal;color:var(--accent)}
+.menuDescription{font-size:14px;line-height:1.75;max-width:465px;color:var(--muted);margin:0 0 28px}
+.buttonRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.startAction{display:inline-flex;gap:13px;justify-content:space-between;align-items:center;padding:16px 23px;background:#b84d3c;color:#fff;min-height:53px;border:1px solid #e36d59;border-radius:2px;letter-spacing:1.2px;font:800 13px var(--mono);box-shadow:0 10px 36px rgba(0,0,0,.3);transition:background .2s,transform .2s}
+.startAction:hover:not(:disabled){background:#d2624b;transform:translateY(-2px)}
+.startAction:disabled{opacity:.55;cursor:wait}
+.startAction b{font-size:10px;opacity:.66;margin-left:25px}
+.secondaryAction{padding:16px 25px;min-height:53px;background:rgba(230,236,228,.04);color:#d6dfd9;border:1px solid rgba(207,220,208,.3);border-radius:2px;letter-spacing:1.3px;font:700 12px var(--mono)}
+.secondaryAction:hover{background:rgba(230,236,228,.12)}
+.menuFoot{margin-top:20px;font:10px var(--mono);letter-spacing:1.4px;color:#768a89}
+.menuAside{padding:54px 31px 30px;border-left:1px solid var(--line);background:rgba(13,22,26,.48)}
+.systemReadout{display:flex;align-items:center;gap:10px;font:700 10px var(--mono);color:var(--muted);letter-spacing:1px;white-space:nowrap}
+.systemReadout strong{margin-left:auto;color:var(--blood)}
+.asideBox{display:flex;flex-direction:column;gap:12px;padding:27px 0 25px;border-bottom:1px solid var(--line)}
+.bigReadout{font:900 42px Impact,"Arial Narrow Bold",sans-serif;letter-spacing:2px;color:#d9e4df}
+.asideLine{display:flex;justify-content:space-between;gap:10px;padding:16px 0 13px;border-bottom:1px solid rgba(204,218,206,.1);font:10px var(--mono);letter-spacing:1px;color:var(--muted)}
+.asideLine b{color:#dde8df}
+.asideDivider{margin:23px 0 0;border-top:1px solid var(--line)}
+.asideTip{margin-top:19px}
+.asideTip span{font:700 9px var(--mono);letter-spacing:1.5px;color:var(--accent)}
+.asideTip p{font-size:12px;line-height:1.65;color:#9caeac;margin:8px 0 0}
+.menuBottom{justify-content:space-between;border-top:1px solid var(--line);border-bottom:0;padding:15px 34px;letter-spacing:1.2px}
+.menuBottom b{color:#bacbab}
+.barWrap{height:6px;margin-top:16px;display:none;background:#18262a;border-radius:1px;overflow:hidden}
+.barFill{height:100%;background:linear-gradient(90deg,#734e3b,#e9b17f);width:0%;transition:width .2s}
+.barLabel{font:10px var(--mono);letter-spacing:1px;color:var(--accent);padding-top:9px;display:none}
+#status{display:none;margin-top:13px;max-height:108px;overflow:auto;color:#e9b5a5;font:12px/1.55 var(--mono);white-space:pre-wrap;border-left:2px solid #b65f4e;padding:8px 12px;background:rgba(0,0,0,.25)}
+#crosshair{position:fixed;left:50%;top:50%;z-index:6;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none;display:none}
+#crosshair::before,#crosshair::after{content:"";position:absolute;background:rgba(242,240,212,.93);box-shadow:0 0 3px #111}
+#crosshair::before{width:2px;height:7px;left:10px;top:0}
+#crosshair::after{width:7px;height:2px;left:0;top:10px}
+#crosshair span::before,#crosshair span::after{content:"";position:absolute;background:rgba(242,240,212,.93);box-shadow:0 0 3px #111}
+#crosshair span::before{width:2px;height:7px;left:10px;bottom:0}
+#crosshair span::after{width:7px;height:2px;right:0;top:10px}
+#damageFlash{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 24%,rgba(141,22,19,.67) 100%)}
+#hud{position:fixed;inset:0;z-index:9;pointer-events:none;font-family:var(--mono);text-shadow:0 2px 12px #000}
+.hudHeader{position:absolute;left:26px;right:26px;top:24px;display:flex;align-items:flex-start;justify-content:space-between}
+.hudLogo{font:900 21px Impact,Arial,sans-serif;letter-spacing:1px}
+.hudLogo b{color:#df7662}
+.hudLogo small{font:9px var(--mono);color:#b5c2bd;display:block;letter-spacing:1.4px;margin-top:8px}
+.hudWave{display:flex;gap:9px;align-items:baseline;background:rgba(6,14,17,.76);border-right:3px solid var(--blood);padding:10px 15px}
+.hudWave .metaLabel{font-size:9px}
+.hudWave strong{font:900 27px Impact,sans-serif;color:#f0e6dc}
+#enemyStat{font:9px var(--mono);letter-spacing:1px;color:#bdccc8}
+.hudLower{position:absolute;left:26px;right:26px;bottom:34px;display:flex;align-items:flex-end;justify-content:space-between;gap:15px}
+.hudVitals{width:240px;padding:15px 18px;background:linear-gradient(120deg,rgba(5,13,17,.88),rgba(12,22,23,.67));border-left:3px solid #c65b49}
+.healthLine{margin-top:10px;display:flex;justify-content:space-between;align-items:baseline;letter-spacing:2px;font:10px var(--mono)}
+.healthLine b{font-size:21px;color:#f3eae4}
+.healthTrack{height:5px;margin-top:7px;background:rgba(220,225,219,.2);overflow:hidden}
+#healthFill{height:100%;width:100%;background:linear-gradient(90deg,#bb4034,#f18669);transition:width .18s}
+.cashLine{display:flex;align-items:baseline;margin-top:12px;gap:9px;color:var(--accent)}
+.cashLine b{font-size:18px;color:#e7e6d8}.cashLine small{font-size:9px;letter-spacing:1px;color:#b6c1b9}
+.hudWeapon{text-align:right;min-width:210px;padding:15px 18px;background:linear-gradient(270deg,rgba(5,13,17,.88),rgba(12,22,23,.6));border-right:3px solid var(--accent)}
+.hudWeapon strong{font:900 19px Impact,Arial,sans-serif;display:block;margin:8px 0;letter-spacing:1px}
+#ammoStat{font:11px var(--mono);color:#c7d0c6}
+.hudPrompt,.hudToast{position:absolute;left:50%;transform:translateX(-50%);padding:12px 18px;text-align:center;min-width:240px;max-width:min(500px,90vw);background:rgba(5,12,14,.83);border:1px solid rgba(197,190,146,.35);font:700 12px var(--mono);letter-spacing:.5px}
+.hudPrompt{bottom:125px;color:#e5d1a8}
+.hudToast{top:90px;color:#f0ded0;border-left:3px solid var(--blood)}
+.hudHint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);white-space:nowrap;font:10px var(--mono);color:#c2c7c0;letter-spacing:.3px}
+.hudHint i{font-style:normal;color:#a65342;padding:0 3px}
+#mapAttribution{position:fixed;bottom:8px;right:11px;z-index:4;font:9px var(--mono);color:#afbcb6;letter-spacing:.5px;opacity:.6}
+#mapAttribution a{color:#cbd8cc}
+#resetBtn{display:none;position:fixed;top:85px;right:26px;z-index:10;background:rgba(11,16,17,.65);border:1px solid rgba(226,218,202,.3);color:#f0e7df;padding:9px 12px;font:10px var(--mono);letter-spacing:1px}
+#resetBtn:hover{background:#863c35}
+.modalBackdrop{position:fixed;inset:0;z-index:40;background:rgba(2,7,9,.89);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(9px)}
+.modalCard{width:min(640px,95vw);max-height:92vh;overflow:auto;position:relative;background:linear-gradient(135deg,#15232a,#0a1115);border:1px solid var(--line);padding:40px;box-shadow:0 25px 100px #000}
+.modalCard h2{font:900 50px Impact,sans-serif;letter-spacing:2px;margin:4px 0 27px}
+.modalClose{position:absolute;right:21px;top:17px;background:none;border:0;color:var(--paper);font-size:31px}
+.controlGrid{display:grid;grid-template-columns:120px 1fr 120px 1fr;align-items:center;gap:8px 9px;margin-bottom:20px}
+.controlGrid span{background:#253036;padding:8px;color:var(--accent);text-align:center;font:700 11px var(--mono)}
+.controlGrid p{margin:0;color:#c1cdca;font-size:12px}
+.vrInstructions{border-top:1px solid var(--line);padding-top:17px;font-size:12px;line-height:1.6;color:#aabbba}
+.pauseCard{max-width:485px}
+.optionLine{display:flex;justify-content:space-between;align-items:center;gap:16px;border-top:1px solid var(--line);padding:18px 0;color:#c5d2ca;font-size:13px}
+.optionLine select{background:#1b292e;color:var(--paper);border:1px solid var(--line);padding:9px}
+.optionLine input{accent-color:#d86b50}
+.pauseCard .startAction{width:100%;justify-content:center;margin-top:18px}
+@media(max-width:800px){#overlay{padding:12px}.menuWrap{min-height:0}.menuContent{grid-template-columns:1fr}.menuPrimary{padding:36px 28px}.menuAside{display:none}.topline,.menuBottom{padding:13px 21px}.menuPrimary h1{font-size:19px}.titleMark strong{font-size:clamp(66px,13vw,110px)}.titleMark span{font-size:clamp(48px,10vw,70px)}.hudHeader{left:12px;right:12px;top:12px}.hudLower{left:12px;right:12px;bottom:22px}.hudVitals{width:165px}.hudWeapon{min-width:155px}#resetBtn{display:none!important}.hudHint{display:none}.controlGrid{grid-template-columns:92px 1fr}.modalCard{padding:24px}.hudPrompt{bottom:136px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+</style>
 </head>
 <body>
+  <div id="screenGrain" aria-hidden="true"></div>
+  <div id="cinemaBars" aria-hidden="true"></div>
   <div id="overlay">
-    <div class="panel">
-      <h2 style="margin:0 0 10px 0;">North Devon College: The Outbreak</h2>
-
-      <p class="hint" style="margin:0 0 10px 0;">
-        Petroc has gone dark. Explore the storm-soaked college, survive zombie waves, and earn coins.<br/>
-        Quest VR: <b>Left stick</b> move, <b>Right stick</b> snap turn, <b>A</b> interact, <b>X</b> barricade, <b>B</b> switch weapon, <b>Y</b> reload, <b>Right trigger</b> attack.
-      </p>
-
-      <p class="hint" style="margin:0 0 12px 0;">
-        Desktop: <b>WASD</b> move, hold <b>Shift</b> to sprint, <b>Space</b> jump, <b>V</b> switch first/third person, <b>mouse</b> look (arrow keys fallback); <b>1-5</b> switch owned weapons, <b>E</b> interact/repair, <b>B</b> barricade, <b>left-click</b> attack, <b>Q</b> reload, <b>R</b> reset. At the mystery box, use <b>U</b> to upgrade or <b>F</b> for ammo.
-      </p>
-
-      <button id="startBtn">Start Survival</button>
-
-      <div class="barWrap" id="barWrap"><div class="barFill" id="barFill"></div></div>
-      <div class="barLabel" id="barLabel">Loading…</div>
-
-      <div id="status"></div>
+    <div class="menuWrap">
+      <div class="topline"><span class="signalBlink"></span> NORTH DEVON // EMERGENCY TRANSMISSION <span class="topRight">INCIDENT 001</span></div>
+      <div class="menuContent">
+        <div class="menuPrimary">
+          <p class="eyebrow">AN ORIGINAL SURVIVAL HORROR EXPERIENCE</p>
+          <div class="titleMark"><span>THE</span><strong>OUTBREAK</strong></div>
+          <div class="slashRule"></div>
+          <h1>THE COLLEGE HAS FALLEN.<br><em>YOU HAVEN'T.</em></h1>
+          <p class="menuDescription">A storm cut the power. The corridors are deserted. Something is still moving outside. Scavenge. Barricade. Survive the night.</p>
+          <div class="buttonRow">
+            <button id="startBtn" class="startAction"><span>▶</span> START SURVIVAL <b>01</b></button>
+            <button id="controlsBtn" class="secondaryAction" type="button">CONTROLS</button>
+          </div>
+          <div class="barWrap" id="barWrap"><div class="barFill" id="barFill"></div></div>
+          <div class="barLabel" id="barLabel">Loading environment…</div>
+          <div id="status" role="status" aria-live="polite"></div>
+          <div class="menuFoot">Fictionalised North Devon • Single-player • Desktop &amp; WebXR</div>
+        </div>
+        <aside class="menuAside">
+          <div class="systemReadout"><span class="pulseDot"></span> SYSTEM STATUS <strong>RED ALERT</strong></div>
+          <div class="asideBox">
+            <span class="metaLabel">INCOMING THREAT</span>
+            <strong class="bigReadout">UNDEAD</strong>
+            <span class="metaLabel">CONTAINMENT: BREACHED</span>
+          </div>
+          <div class="asideLine"><span>WEATHER</span><b>SEVERE STORM</b></div>
+          <div class="asideLine"><span>POWER GRID</span><b>OFFLINE</b></div>
+          <div class="asideLine"><span>OBJECTIVE</span><b>SURVIVE</b></div>
+          <div class="asideDivider"></div>
+          <div class="asideTip"><span>01 / FIELD DIRECTIVE</span><p>Use your coins to buy weapons and supplies. Reinforce the entrances before the next wave.</p></div>
+          <div class="asideTip"><span>02 / FIELD DIRECTIVE</span><p>Stay moving. Hear a growl behind you? It's probably already too close.</p></div>
+        </aside>
+      </div>
+      <div class="menuBottom"><span>STATUS: <b id="assetStatus">STANDALONE MODE READY</b></span><span>BUILD: RESURGENCE / 0.2</span></div>
     </div>
   </div>
-
-  <div id="crosshair"></div>
+  <div id="controlsPanel" class="modalBackdrop" hidden>
+    <div class="modalCard" role="dialog" aria-modal="true" aria-labelledby="controlsHeading">
+      <button class="modalClose" id="closeControls" type="button" aria-label="Close">×</button>
+      <p class="eyebrow">FIELD HANDBOOK</p><h2 id="controlsHeading">CONTROLS</h2>
+      <div class="controlGrid">
+        <span>W A S D</span><p>Move</p><span>SHIFT</span><p>Sprint</p>
+        <span>MOUSE</span><p>Look / Aim</p><span>LEFT CLICK</span><p>Attack</p>
+        <span>SPACE</span><p>Jump</p><span>V</span><p>Change camera</p>
+        <span>1 – 5</span><p>Select weapon</p><span>Q</span><p>Reload</p>
+        <span>E</span><p>Interact / repair</p><span>B</span><p>Barricade</p>
+        <span>U / F</span><p>Upgrade / ammo at mystery box</p><span>R</span><p>Restart outbreak</p>
+      </div>
+      <p class="vrInstructions">Quest VR: left stick move, right stick snap turn, A interact, X barricade, B switch weapon, Y reload, right trigger attack.</p>
+      <button id="closeControlsBottom" class="startAction" type="button">BACK TO MENU</button>
+    </div>
+  </div>
+  <div id="hud" aria-live="off" hidden>
+    <div class="hudHeader"><div class="hudLogo">THE <b>OUTBREAK</b><small> NORTH DEVON // SURVIVAL</small></div>
+      <div class="hudWave"><span class="metaLabel">CURRENT WAVE</span><strong id="waveStat">01</strong><span id="enemyStat">0 INFECTED REMAIN</span></div>
+    </div>
+    <div class="hudLower">
+      <div class="hudVitals"><span class="metaLabel">SURVIVOR VITALS</span>
+        <div class="healthLine"><span>HEALTH</span><b id="healthStat">100</b></div><div class="healthTrack"><div id="healthFill"></div></div>
+        <div class="cashLine"><span>◈</span> <b id="coinsStat">500</b> <small>COINS</small></div>
+      </div>
+      <div class="hudWeapon"><span class="metaLabel">EQUIPMENT</span><strong id="weaponStat">BASEBALL BAT</strong><span id="ammoStat">MELEE // READY</span></div>
+    </div>
+    <div class="hudPrompt" id="interactionPrompt" hidden></div>
+    <div class="hudToast" id="gameToast" hidden></div>
+    <div class="hudHint" id="controlsHint">WASD MOVE <i>·</i> SHIFT SPRINT <i>·</i> E INTERACT <i>·</i> V CAMERA <i>·</i> P SETTINGS</div>
+  </div>
+  <div id="pausePanel" class="modalBackdrop" hidden>
+    <div class="modalCard pauseCard" role="dialog" aria-modal="true" aria-labelledby="pauseHeading">
+      <p class="eyebrow">STANDBY PROTOCOL</p><h2 id="pauseHeading">PAUSED</h2>
+      <label class="optionLine"><span>Graphics preset</span><select id="qualitySetting"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high" selected>HIGH</option><option value="ultra">ULTRA</option><option value="quest">QUEST OPTIMISED</option></select></label>
+      <label class="optionLine"><span>Visual exposure</span><input id="exposureSetting" type="range" min="65" max="145" value="110"></label>
+      <label class="optionLine"><span>Reduced lightning flashes</span><input id="reducedFlashSetting" type="checkbox"></label>
+      <label class="optionLine"><span>Master volume</span><input id="volumeSetting" type="range" min="0" max="100" value="70"></label>
+      <button class="startAction" id="resumeBtn" type="button">RESUME SURVIVAL</button>
+    </div>
+  </div>
+  <div id="crosshair" aria-hidden="true"><span></span></div>
   <div id="damageFlash"></div>
-  <div id="hud">WASD + mouse | Hold Shift to sprint | Space to jump</div>
-  <button id="resetBtn">Reset outbreak (R)</button>
-  <div id="mapAttribution">Location reference: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></div>
-
+  <button id="resetBtn" title="Reset outbreak (R)">↻ RESTART</button>
+  <div id="mapAttribution">FICTIONALISED NORTH DEVON // <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">MAP DATA</a></div>
   <script type="importmap">
-    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+    {"imports":{"three":"./vendor/three.module.js"}}
   </script>
   <script type="module">
-    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+    import * as THREE from "./vendor/three.module.js";
 
     window.THREE = THREE;
     window.zombieModulesReady = Promise.all([
-      import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/FBXLoader.js"),
-      import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js"),
+      import("./vendor/loaders/FBXLoader.js"),
+      import("./vendor/utils/SkeletonUtils.js"),
     ]).then(([loader,skeleton]) => ({
       FBXLoader:loader.FBXLoader,
       cloneSkeleton:skeleton.clone,
@@ -143,6 +231,40 @@
     const barFill = document.getElementById("barFill");
     const barLabel = document.getElementById("barLabel");
     const hud = document.getElementById("hud");
+    const waveStat = document.getElementById("waveStat");
+    const enemyStat = document.getElementById("enemyStat");
+    const healthStat = document.getElementById("healthStat");
+    const healthFill = document.getElementById("healthFill");
+    const coinsStat = document.getElementById("coinsStat");
+    const weaponStat = document.getElementById("weaponStat");
+    const ammoStat = document.getElementById("ammoStat");
+    const gameToast = document.getElementById("gameToast");
+    const interactionPrompt = document.getElementById("interactionPrompt");
+    const controlsPanel = document.getElementById("controlsPanel");
+    const pausePanel = document.getElementById("pausePanel");
+    const volumeSetting = document.getElementById("volumeSetting");
+    const qualitySetting = document.getElementById("qualitySetting");
+    const exposureSetting = document.getElementById("exposureSetting");
+    const reducedFlashSetting = document.getElementById("reducedFlashSetting");
+    let gamePaused = false;
+    document.getElementById("controlsBtn").addEventListener("click", () => controlsPanel.hidden = false);
+    for (const button of ["closeControls","closeControlsBottom"]){
+      document.getElementById(button).addEventListener("click", () => controlsPanel.hidden = true);
+    }
+    function togglePause(paused){
+      if (!survival.started) return;
+      gamePaused = paused;
+      pausePanel.hidden = !paused;
+      if (paused && document.pointerLockElement) document.exitPointerLock?.();
+      if (!paused && !renderer.xr.isPresenting) requestLock();
+    }
+    document.getElementById("resumeBtn").addEventListener("click", () => togglePause(false));
+    document.addEventListener("keydown", event => {
+      if (event.code === "KeyP" && survival.started && !renderer.xr.isPresenting){
+        event.preventDefault();togglePause(!gamePaused);
+      }
+      if (event.code === "Escape" && !controlsPanel.hidden) controlsPanel.hidden = true;
+    });
     const damageFlashElement = document.getElementById("damageFlash");
     const crosshair = document.getElementById("crosshair");
     const resetBtn = document.getElementById("resetBtn");
@@ -170,7 +292,7 @@
     }
 
     if (!window.THREE) {
-      setStatus("ERROR: the local Three.js module did not initialize (https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js).");
+      setStatus("The local Three.js module failed to load. Check that vendor/three.module.js was uploaded.");
       startBtn.disabled = true;
       throw new Error("THREE missing");
     }
@@ -181,8 +303,18 @@
     // ---------------- GitHub Pages-safe asset URLs ----------------
     const BASE_URL = new URL("./", window.location.href);
     function asset(relPath){
+      // URL() preserves percent-encoded FBX paths and GitHub Pages subfolders.
       const clean = String(relPath).replace(/^\//, "");
       return new URL(clean, BASE_URL).toString();
+    }
+    const assetChecks = new Map();
+    function assetAvailable(relativePath){
+      if (!assetChecks.has(relativePath)){
+        assetChecks.set(relativePath, fetch(asset(relativePath), {method:"HEAD"})
+          .then(res => res.ok)
+          .catch(() => false));
+      }
+      return assetChecks.get(relativePath);
     }
 
     // ---------------- Scene ----------------
@@ -221,16 +353,30 @@
     skyDome.renderOrder = -10;
     scene.add(skyDome);
 
-    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:"high-performance" });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     renderer.xr.enabled = true; // ✅ WebXR
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.10;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
+    function applyGraphicsPreset(){
+      const presets = {
+        low:[1.0,false,512],medium:[1.25,true,1024],high:[1.5,true,2048],
+        ultra:[Math.min(devicePixelRatio,2),true,2048],quest:[1.0,false,512]
+      };
+      const preset=presets[qualitySetting.value]||presets.high;
+      renderer.setPixelRatio(Math.min(devicePixelRatio,preset[0]));
+      renderer.shadowMap.enabled=preset[1];
+      sun.shadow.mapSize.set(preset[2],preset[2]);
+      sun.shadow.map?.dispose();
+      renderer.toneMappingExposure=Number(exposureSetting.value)/100;
+    }
+    qualitySetting.addEventListener("change",applyGraphicsPreset);
+    exposureSetting.addEventListener("input",applyGraphicsPreset);
 
     scene.add(new THREE.HemisphereLight(0xaab8c7, 0x222522, 1.02));
     const sun = new THREE.DirectionalLight(0xb5c4d1, 0.78);
@@ -602,6 +748,15 @@
     function updatePlayerAvatar(dt,speed){
       if (playerAvatarMixer) playerAvatarMixer.update(dt);
       if (!playerAvatarModel) return;
+      if (playerAvatarModel.userData.proceduralSurvivor){
+        const stride = Math.sin(avatarMotion.phase)*Math.min(0.7,speed/7);
+        const limb = name => playerAvatarModel.getObjectByName(name);
+        limb("survivorLeftLeg").rotation.x = stride;
+        limb("survivorRightLeg").rotation.x = -stride;
+        limb("survivorLeftArm").rotation.x = -stride*0.55;
+        limb("survivorRightArm").rotation.x = stride*0.3;
+        limb("survivorHead").rotation.z = Math.sin(avatarMotion.phase*0.5)*0.017;
+      }
       const targetMove = clamp(speed/4.9,0,1);
       playerAvatarMoving += (targetMove-playerAvatarMoving)*(1-Math.exp(-9*dt));
       const sprinting = keys.shift && playerAvatarMoving > 0.05;
@@ -889,7 +1044,7 @@
         ];
         const exit = exits.find(position => positionIsClear(position,PLAYER_R,vehicle.collider));
         if (!exit){
-          hud.textContent = "No clear space to exit the car";
+          showGameMessage("No clear space to exit the car");
           return;
         }
         drivenVehicle = null;
@@ -1034,27 +1189,47 @@
       { facade:"#d7d0bd", roof:0x57534c },
       { facade:"#bdaeb0", roof:0x59535c }
     ];
-    const townBuildingMaterials = townPalette.map((style, index) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 32;
-      canvas.height = 32;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = style.facade;
-      ctx.fillRect(0, 0, 32, 32);
-      for (let y=8; y<30; y+=10){
-        for (let x=4; x<30; x+=9){
-          ctx.fillStyle = index % 2 ? "#52666b" : "#597078";
-          ctx.fillRect(x, y, 4, 5);
-          ctx.fillStyle = "#d4c7a8";
-          ctx.fillRect(x+1, y+5, 3, 1);
+    const townBuildingMaterials = townPalette.map((style,index)=>{
+      // Painted facades: high-resolution window bays, sills, rain streaks and grime.
+      const canvas=document.createElement("canvas");
+      canvas.width=512;canvas.height=512;
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle=style.facade;ctx.fillRect(0,0,512,512);
+      let seed=14723+index*931;
+      const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
+      for(let i=0;i<7500;i++){
+        const v=Math.floor(18+rnd()*42);
+        ctx.fillStyle=`rgba(${v},${v+3},${v},${rnd()*.09})`;
+        ctx.fillRect(rnd()*512,rnd()*512,1+rnd()*6,2+rnd()*21);
+      }
+      for(let row=0;row<4;row++){
+        for(let col=0;col<5;col++){
+          const x=24+col*99, y=27+row*121;
+          ctx.fillStyle="#5a6260";ctx.fillRect(x-6,y-8,66,85);
+          ctx.fillStyle="#24363a";ctx.fillRect(x,y,54,70);
+          const lit=rnd()>.83;
+          ctx.fillStyle=lit?"#b6a57d":"#40565d";ctx.globalAlpha=lit?.72:.8;ctx.fillRect(x+3,y+3,48,64);ctx.globalAlpha=1;
+          const shine=ctx.createLinearGradient(x,y,x+56,y+67);
+          shine.addColorStop(0,"rgba(231,244,238,.21)");
+          shine.addColorStop(.4,"rgba(184,208,207,.02)");
+          shine.addColorStop(1,"rgba(6,13,18,.4)");
+          ctx.fillStyle=shine;ctx.fillRect(x+3,y+3,48,64);
+          ctx.fillStyle="#67716d";ctx.fillRect(x+25,y,4,70);
+          ctx.fillStyle="#c0beb2";ctx.fillRect(x-10,y+71,75,6);
+          ctx.fillStyle="rgba(29,40,40,.18)";ctx.fillRect(x-10,y+77,75,6);
+          for(let k=0;k<5;k++){
+            ctx.fillStyle=`rgba(23,29,28,${rnd()*.13})`;
+            ctx.fillRect(x+5+rnd()*44,y+83,1+rnd()*2,16+rnd()*28);
+          }
         }
       }
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      const facade = new THREE.MeshStandardMaterial({ map:texture, roughness:0.92, flatShading:true });
-      const roof = new THREE.MeshStandardMaterial({ color:style.roof, roughness:1, flatShading:true });
-      return [facade, facade, roof, facade, facade, facade];
+      const texture=new THREE.CanvasTexture(canvas);
+      texture.colorSpace=THREE.SRGBColorSpace;
+      texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      texture.minFilter=THREE.LinearMipmapLinearFilter;
+      const facade=new THREE.MeshStandardMaterial({map:texture,roughness:.92,metalness:.025});
+      const roof=new THREE.MeshStandardMaterial({color:style.roof,roughness:.87,metalness:.06});
+      return [facade,facade,roof,facade,facade,facade];
     });
 
     function addTownBuilding(x, z, width, depth, height, styleIndex){
@@ -1071,20 +1246,53 @@
       return mesh;
     }
 
-    const collegeWall = new THREE.MeshStandardMaterial({ color:0x929895, roughness:0.91, flatShading:true });
-    function applyWeatheredSurface(material, path, repeatX=1, repeatY=1) {
-      new THREE.TextureLoader().load(asset(path), texture => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(repeatX, repeatY);
-        texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-        material.map = texture;
-        material.color.set(0xffffff);
-        material.flatShading = false;
-        material.needsUpdate = true;
-      }, undefined, error => console.warn("Surface texture unavailable", path, error));
+    function makeWeatheredConcrete(){
+      const canvas=document.createElement("canvas");canvas.width=canvas.height=512;
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle="#777b78";ctx.fillRect(0,0,512,512);
+      let rng=5632;const rand=()=>{rng=(rng*16807)%2147483647;return rng/2147483647;};
+      for(let i=0;i<25000;i++){
+        const shade=32+Math.floor(rand()*158);
+        ctx.fillStyle=`rgba(${shade},${shade+4},${shade+2},${.02+rand()*.10})`;
+        ctx.fillRect(rand()*512,rand()*512,1+rand()*5,2+rand()*14);
+      }
+      for(let i=0;i<100;i++){
+        const x=rand()*512,y=rand()*512;
+        const grad=ctx.createLinearGradient(x,y,x+rand()*40,y+90);
+        grad.addColorStop(0,"rgba(39,46,43,0)");
+        grad.addColorStop(1,`rgba(29,42,42,${.05+rand()*.11})`);
+        ctx.fillStyle=grad;ctx.fillRect(x,y,4+rand()*19,85+rand()*120);
+      }
+      for(let i=0;i<25;i++){
+        ctx.beginPath();ctx.strokeStyle=`rgba(18,30,31,${.08+rand()*.12})`;
+        ctx.lineWidth=.5+rand();let x=rand()*512,y=rand()*512;ctx.moveTo(x,y);
+        for(let j=0;j<4;j++){x+=rand()*35-17;y+=rand()*35-17;ctx.lineTo(x,y)}
+        ctx.stroke();
+      }
+      const texture=new THREE.CanvasTexture(canvas);
+      texture.colorSpace=THREE.SRGBColorSpace;
+      texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+      texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      return texture;
     }
-    applyWeatheredSurface(collegeWall, "assets/extras/dirty-leaking-concrete-wall/textures/btn_krnl_u1_v1_diffuse-denoise.jpeg");
+    const collegeWall=new THREE.MeshStandardMaterial({map:makeWeatheredConcrete(),color:0xaeb2ae,roughness:.91,metalness:.01});
+    function applyWeatheredSurface(material,path,repeatX=1,repeatY=1){
+      // Procedural concrete stays visible when texture packs haven't been uploaded.
+      assetAvailable(path).then(exists=>{
+        if (!exists) return;
+        new THREE.TextureLoader().load(asset(path),texture=>{
+          texture.colorSpace=THREE.SRGBColorSpace;
+          texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+          texture.repeat.set(repeatX,repeatY);
+          texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+          material.map=texture;
+          material.color.set(0xffffff);
+          material.flatShading=false;
+          material.needsUpdate=true;
+        },undefined,error=>console.warn("Optional surface texture failed:",path,error));
+      });
+    }
+    applyWeatheredSurface(collegeWall,"assets/extras/dirty-leaking-concrete-wall/textures/btn_krnl_u1_v1_diffuse-denoise.jpeg");
     const collegeRoof = new THREE.MeshStandardMaterial({ color:0x3e474b, roughness:0.8, metalness:0.12, flatShading:true });
     const collegeGlass = new THREE.MeshStandardMaterial({
       color:0x607a86, roughness:0.24, metalness:0.32,
@@ -2100,6 +2308,156 @@
 
     buildSurvivalCampus();
 
+    // RESURGENCE environmental dressing — batched to minimise draw calls on Quest.
+    const stormDecorations=[];
+    function decorateSurvivalCampus(){
+      let seed=921557;
+      const random=()=>{seed=(seed*48271)%2147483647;return (seed-1)/2147483646;};
+      const foliageMaterial=new THREE.MeshStandardMaterial({
+        color:0x576651,roughness:1,side:THREE.DoubleSide,metalness:0
+      });
+      const thinBladePositions=[
+        -.16,0,0,   -.06,.77,0,    .11,0,0,
+        .16,0,.03,  .01,.57,.08,  -.15,0,.03,
+        0,0,-.14,   .04,.68,.01,  0,0,.14
+      ];
+      const bladeGeo=new THREE.BufferGeometry();
+      bladeGeo.setAttribute("position",new THREE.Float32BufferAttribute(thinBladePositions,3));
+      bladeGeo.computeVertexNormals();
+      const grassCount=1550;
+      const grass=new THREE.InstancedMesh(bladeGeo,foliageMaterial,grassCount);
+      const matrixProxy=new THREE.Object3D();
+      let placed=0;
+      for(let tries=0;tries<grassCount*6&&placed<grassCount;tries++){
+        const x=(random()-.5)*415,z=(random()-.5)*365;
+        if (Math.abs(z+8)<12&&Math.abs(x)<54)continue;
+        if (Math.abs(z+105)<8&&x>-185&&x<185)continue;
+        if (Math.abs(x-105)<7&&z>-140&&z<155)continue;
+        if ([[0,12,70,30],[82,25,58,30],[82,-50,54,30],[-78,-50,52,30]].some(([bx,bz,bw,bd])=>
+          Math.abs(x-bx)<bw/2+2&&Math.abs(z-bz)<bd/2+2))continue;
+        matrixProxy.position.set(x,.02,z);
+        matrixProxy.rotation.y=random()*Math.PI*2;
+        const size=.3+random()*.85;
+        matrixProxy.scale.set(size,size*(.7+random()*.6),size);
+        matrixProxy.updateMatrix();
+        grass.setMatrixAt(placed++,matrixProxy.matrix);
+      }
+      grass.count=placed;
+      grass.instanceMatrix.needsUpdate=true;
+      grass.frustumCulled=false;
+      scene.add(grass);
+
+      const debrisGeos=[
+        new THREE.BoxGeometry(1,.12,.52),
+        new THREE.BoxGeometry(.5,.06,.45),
+        new THREE.IcosahedronGeometry(.16,0)
+      ];
+      const debrisMats=[
+        new THREE.MeshStandardMaterial({color:0x555249,roughness:.97}),
+        new THREE.MeshStandardMaterial({color:0x393f40,roughness:.9}),
+        new THREE.MeshStandardMaterial({color:0x767970,roughness:1})
+      ];
+      for(let kind=0;kind<3;kind++){
+        const count=kind===2?190:80;
+        const bits=new THREE.InstancedMesh(debrisGeos[kind],debrisMats[kind],count);
+        for(let i=0;i<count;i++){
+          const x=(random()-.5)*365;
+          const z=(random()-.5)*345;
+          matrixProxy.position.set(x,.05+random()*.05,z);
+          matrixProxy.rotation.set((random()-.5)*.35,random()*Math.PI*2,(random()-.5)*.35);
+          const scale=.2+random()*.85;
+          matrixProxy.scale.setScalar(scale);
+          matrixProxy.updateMatrix();bits.setMatrixAt(i,matrixProxy.matrix);
+        }
+        bits.instanceMatrix.needsUpdate=true;
+        scene.add(bits);
+      }
+      const wetMaterial=new THREE.MeshStandardMaterial({
+        color:0x253b42,roughness:.12,metalness:.62,
+        transparent:true,opacity:.57,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
+      });
+      const puddles=new THREE.InstancedMesh(new THREE.CircleGeometry(1,26),wetMaterial,62);
+      for(let i=0;i<62;i++){
+        const x=(random()-.5)*370,z=(random()-.5)*355;
+        matrixProxy.position.set(x,.066,z);
+        matrixProxy.rotation.set(-Math.PI/2,0,random()*Math.PI);
+        matrixProxy.scale.set(.6+random()*2.8,.24+random()*1.0,1);
+        matrixProxy.updateMatrix();puddles.setMatrixAt(i,matrixProxy.matrix);
+      }
+      puddles.instanceMatrix.needsUpdate=true;scene.add(puddles);
+
+      const rust=new THREE.MeshStandardMaterial({color:0x373f43,metalness:.67,roughness:.55});
+      const lampGlow=new THREE.MeshStandardMaterial({color:0xe5c28b,emissive:0xffb25d,emissiveIntensity:1.5,roughness:.5});
+      const poleGeo=new THREE.CylinderGeometry(.09,.13,6,9);
+      const lampArm=new THREE.BoxGeometry(1.4,.11,.12);
+      const lampHead=new THREE.BoxGeometry(.72,.16,.33);
+      const polePositions=[
+        [-27,-43],[27,-43],[-40,-13],[40,-13],
+        [-57,50],[57,50],[-135,-97],[115,-90],
+        [95,112],[-95,97]
+      ];
+      polePositions.forEach(([x,z],i)=>{
+        const pole=new THREE.Group();
+        artMesh(pole,"streetlight pole",poleGeo,rust,0,3,0);
+        artMesh(pole,"lamp arm",lampArm,rust,.64,6,0);
+        artMesh(pole,"lamp enclosure",lampHead,lampGlow,1.13,5.85,0);
+        const shade=artMesh(pole,"weathered lamp cover",new THREE.BoxGeometry(.83,.09,.4),rust,1.13,5.99,0);
+        shade.castShadow=false;
+        pole.position.set(x,0,z);
+        if(i%3===0){
+          const pool=new THREE.PointLight(0xffc083,3,22,2);
+          pool.position.set(1.13,5.72,0);
+          pole.add(pool);
+        }
+        scene.add(pole);
+      });
+
+      const barricadeMat=new THREE.MeshStandardMaterial({color:0x66594b,roughness:.98});
+      const warning=new THREE.MeshStandardMaterial({color:0xb47a48,roughness:.8});
+      for(const [x,z] of [[-21,-25],[21,-25],[-33,-85],[33,-85],[17,-67],[-17,-67]]){
+        const group=new THREE.Group();
+        for(let step=0;step<3;step++){
+          const plank=artMesh(group,"broken timber",new THREE.BoxGeometry(2.5,.14,.22),barricadeMat,0,.35+step*.4,0);
+          plank.rotation.z=step%2?.13:-.1;
+        }
+        artMesh(group,"warning strip",new THREE.BoxGeometry(2.4,.065,.24),warning,0,.57,-.02);
+        group.rotation.y=random()*Math.PI;
+        group.position.set(x,0,z);
+        scene.add(group);
+      }
+      const hazardMat=new THREE.MeshStandardMaterial({color:0xcd6339,roughness:.85});
+      const reflectiveMat=new THREE.MeshStandardMaterial({color:0xd1c5a8,emissive:0x6f6550,emissiveIntensity:.25,roughness:.75});
+      for(let i=0;i<19;i++){
+        const x=-130+i*10.8;
+        const z=-104+(random()-.5)*2.5;
+        const cone=new THREE.Group();
+        artMesh(cone,"cone base",new THREE.BoxGeometry(.52,.07,.52),rust,0,.035,0);
+        artMesh(cone,"traffic cone",new THREE.ConeGeometry(.22,.73,9),hazardMat,0,.40,0);
+        artMesh(cone,"reflective ring",new THREE.CylinderGeometry(.13,.17,.085,10),reflectiveMat,0,.41,0);
+        cone.position.set(x,0,z);
+        if(i%7===0)cone.rotation.z=.95;
+        scene.add(cone);
+      }
+      const signCanvas=document.createElement("canvas");
+      signCanvas.width=1024;signCanvas.height=256;
+      const cx=signCanvas.getContext("2d");
+      cx.fillStyle="#222d30";cx.fillRect(0,0,1024,256);
+      cx.fillStyle="#ad583f";cx.fillRect(0,0,12,256);
+      cx.fillStyle="#e4dbbf";cx.font="900 94px Impact, sans-serif";
+      cx.fillText("QUARANTINE ZONE",42,114);
+      cx.font="500 41px monospace";cx.fillStyle="#c8bca7";
+      cx.fillText("NO ACCESS  //  AUTHORISED PERSONNEL ONLY",46,185);
+      const signTexture=new THREE.CanvasTexture(signCanvas);
+      signTexture.colorSpace=THREE.SRGBColorSpace;
+      const signMat=new THREE.MeshStandardMaterial({map:signTexture,roughness:.86,metalness:.07,side:THREE.DoubleSide});
+      const sign=artMesh(scene,"quarantine sign",new THREE.PlaneGeometry(11.5,2.9),signMat,0,5,-47.2);
+      sign.rotation.y=Math.PI;
+      // Keep the field dressing independent of physics/collision so it cannot trap the player.
+    }
+    decorateSurvivalCampus();
+
+
+
     const civilians = [];
     const zombies = [];
     const survival = {
@@ -2116,6 +2474,27 @@
     let equippedWeapon = "bat";
     let weaponUpgradeLevel = 0;
     let weaponFireCooldown = 0;
+    let reloadTimer = 0;
+    let reloadWeaponId = null;
+    let recoilAmount = 0;
+    let muzzleTimer = 0;
+    let hitMarkerTimer = 0;
+    const flashCanvas=document.createElement("canvas");
+    flashCanvas.width=flashCanvas.height=64;
+    const flashCtx=flashCanvas.getContext("2d");
+    const flashGradient=flashCtx.createRadialGradient(32,32,0,32,32,32);
+    flashGradient.addColorStop(0,"rgba(255,248,205,1)");
+    flashGradient.addColorStop(.28,"rgba(255,189,95,.85)");
+    flashGradient.addColorStop(1,"rgba(255,104,33,0)");
+    flashCtx.fillStyle=flashGradient;flashCtx.fillRect(0,0,64,64);
+    const muzzleFlash=new THREE.Sprite(new THREE.SpriteMaterial({
+      map:new THREE.CanvasTexture(flashCanvas),transparent:true,
+      blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false
+    }));
+    muzzleFlash.position.set(.34,-.24,-1.08);
+    muzzleFlash.scale.set(.35,.35,1);
+    muzzleFlash.visible=false;
+    camera.add(muzzleFlash);
     let gameMessage = "";
     let gameMessageTimer = 0;
     let mysteryBox = null;
@@ -2485,6 +2864,10 @@
     }
 
     function playZombieAnimation(zombie,role){
+      if (zombie.procedural){
+        zombie.animationRole = role;
+        return role === "death" ? 1.3 : (role === "attack" ? 0.8 : 0.65);
+      }
       if (!zombieAnimations.length) return 0.65;
       const patterns = {
         idle:/idle|stand/i,
@@ -2516,19 +2899,132 @@
     }
 
     function releaseZombieAnimation(zombie){
+      if (!zombie.mixer) return;
       zombie.mixer.stopAllAction();
       zombie.mixer.uncacheRoot(zombie.mixer.getRoot());
     }
 
+
+    // Standalone procedural art: used only when optional licensed FBX pack is absent.
+    // Animated pivots, real shadows and PBR materials keep the game playable on Pages.
+    const infectedSkin = new THREE.MeshStandardMaterial({color:0x879383,roughness:0.97});
+    const infectedCloth = new THREE.MeshStandardMaterial({color:0x38474b,roughness:0.98});
+    const infectedCloth2 = new THREE.MeshStandardMaterial({color:0x49403c,roughness:0.98});
+    const infectedDark = new THREE.MeshStandardMaterial({color:0x1b2227,roughness:0.85});
+    const infectedWound = new THREE.MeshStandardMaterial({color:0x703d37,roughness:0.9});
+    const infectedEye = new THREE.MeshStandardMaterial({color:0xf5af64,roughness:0.36,emissive:0xe87f36,emissiveIntensity:0.55});
+    function artMesh(parent,name,geometry,material,x=0,y=0,z=0){
+      const mesh = new THREE.Mesh(geometry,material);
+      mesh.name=name;
+      mesh.position.set(x,y,z);
+      mesh.castShadow=true;
+      mesh.receiveShadow=true;
+      parent.add(mesh);
+      return mesh;
+    }
+    function pivot(parent,name,x,y,z){
+      const group = new THREE.Group();
+      group.name=name;
+      group.position.set(x,y,z);
+      parent.add(group);
+      return group;
+    }
+    function createFallbackZombieTemplate(){
+      const body=new THREE.Group();
+      body.name="Infected - procedural fallback";
+      body.userData.proceduralZombie=true;
+      const ribcage=artMesh(body,"torso",new THREE.CylinderGeometry(0.27,0.22,0.73,10),infectedCloth,0,1.17,0);
+      ribcage.rotation.z=-0.07;
+      artMesh(body,"chest stain",new THREE.BoxGeometry(0.23,0.20,0.022),infectedWound,-0.075,1.33,-0.258).rotation.z=-0.25;
+      artMesh(body,"waist",new THREE.CylinderGeometry(0.24,0.19,0.32,9),infectedCloth2,0,0.68,0.015);
+      const neck=artMesh(body,"neck",new THREE.CylinderGeometry(0.092,0.09,0.17,8),infectedSkin,0,1.64,-0.015);
+      neck.rotation.z=0.1;
+      const head=pivot(body,"infectedHead",0,1.68,-0.025);
+      head.rotation.z=-0.09;
+      artMesh(head,"skull",new THREE.SphereGeometry(0.19,14,11),infectedSkin,0,0.17,-0.015).scale.set(0.95,1.17,0.89);
+      artMesh(head,"jaw",new THREE.BoxGeometry(0.23,0.09,0.17),infectedSkin,0,0.05,-0.10);
+      artMesh(head,"rotted hair",new THREE.SphereGeometry(0.175,12,8,0,Math.PI*2,0,1.15),infectedDark,0,0.25,-0.012);
+      for (const x of [-0.084,0.084]){
+        artMesh(head,"eye socket",new THREE.SphereGeometry(0.053,8,8),infectedDark,x,0.193,-0.179);
+        artMesh(head,"glowing pupil",new THREE.SphereGeometry(0.022,8,8),infectedEye,x,0.191,-0.218);
+      }
+      for (const side of [-1,1]){
+        const arm=pivot(body,side<0?"infectedLeftArm":"infectedRightArm",side*0.35,1.44,0);
+        arm.rotation.z=side*0.28;
+        artMesh(arm,"jacket sleeve",new THREE.CylinderGeometry(0.12,0.10,0.48,9),infectedCloth2,0,-0.23,-0.01);
+        artMesh(arm,"dirty forearm",new THREE.CylinderGeometry(0.085,0.065,0.37,9),infectedSkin,0,-0.62,-0.09).rotation.x=-0.22;
+        artMesh(arm,"hand",new THREE.SphereGeometry(0.086,9,7),infectedSkin,0,-0.81,-0.13);
+        const leg=pivot(body,side<0?"infectedLeftLeg":"infectedRightLeg",side*0.12,0.62,0.02);
+        artMesh(leg,"trouser",new THREE.CylinderGeometry(0.13,0.10,0.40,9),infectedCloth,0,-0.20,0);
+        artMesh(leg,"lower leg",new THREE.CylinderGeometry(0.092,0.068,0.42,9),infectedCloth2,0,-0.58,0.015);
+        artMesh(leg,"boot",new THREE.BoxGeometry(0.18,0.105,0.33),infectedDark,0,-0.82,-0.065);
+      }
+      zombieTemplate=body;
+      zombieAnimations=[];
+    }
+    function createFallbackSurvivor(){
+      const root=new THREE.Group();
+      root.userData.proceduralSurvivor=true;
+      const cloth=new THREE.MeshStandardMaterial({color:0x344f55,roughness:0.9});
+      const vest=new THREE.MeshStandardMaterial({color:0x1b282d,roughness:0.85,metalness:0.06});
+      const trousers=new THREE.MeshStandardMaterial({color:0x2c3337,roughness:0.95});
+      const skin=new THREE.MeshStandardMaterial({color:0xb5a391,roughness:0.91});
+      const bright=new THREE.MeshStandardMaterial({color:0xb68b4c,roughness:0.85});
+      artMesh(root,"jacket",new THREE.CylinderGeometry(.25,.2,.73,12),cloth,0,1.19,0);
+      artMesh(root,"body armour",new THREE.BoxGeometry(.35,.46,.12),vest,0,1.22,-.2);
+      artMesh(root,"utility pouch",new THREE.BoxGeometry(.19,.12,.17),bright,.22,.76,-.1);
+      artMesh(root,"backpack",new THREE.BoxGeometry(.43,.52,.19),vest,0,1.2,.24);
+      artMesh(root,"hip",new THREE.CylinderGeometry(.2,.19,.26,10),trousers,0,.71,.02);
+      const head=pivot(root,"survivorHead",0,1.66,0);
+      artMesh(head,"head",new THREE.SphereGeometry(.17,14,12),skin,0,.18,0);
+      artMesh(head,"hair",new THREE.SphereGeometry(.171,12,9,0,Math.PI*2,0,Math.PI*.48),vest,0,.22,0);
+      artMesh(head,"visor",new THREE.BoxGeometry(.3,.045,.12),bright,0,.235,-.17);
+      for(const side of [-1,1]){
+        const arm=pivot(root,side<0?"survivorLeftArm":"survivorRightArm",side*.32,1.45,0);
+        artMesh(arm,"sleeve",new THREE.CylinderGeometry(.11,.095,.48,10),cloth,0,-.27,0);
+        artMesh(arm,"glove",new THREE.SphereGeometry(.084,9,7),vest,0,-.59,-.04);
+        const leg=pivot(root,side<0?"survivorLeftLeg":"survivorRightLeg",side*.12,.65,0);
+        artMesh(leg,"trouser",new THREE.CylinderGeometry(.13,.095,.52,10),trousers,0,-.27,0);
+        artMesh(leg,"boot",new THREE.BoxGeometry(.18,.15,.32),vest,0,-.57,-.075);
+      }
+      playerAvatarRoot.rotation.y=Math.PI;
+      playerAvatarRoot.add(root);
+      playerAvatarModel=root;
+    }
+
     let zombieModules = null;
     async function startSurvival(){
-      await Promise.all([
-        loadZombieTemplate(),
-        loadPlayerAvatar(),
-        loadWeaponAssets(),
-        loadMysteryCrate()
-      ]);
-      zombieModules = await window.zombieModulesReady;
+      const modelFiles = {
+        zombie:"assets/zombie/Zombie.fbx",
+        player:"assets/player/miyako_viewer.fbx",
+        bat:"assets/bat/Baseball%20bat/Post-Apocalyptic%20Baseball%20Bat.fbx",
+        pistol:"assets/gun/Gun_Lows.fbx",
+        crate:"assets/mystery-crate.fbx"
+      };
+      const available = Object.fromEntries(await Promise.all(
+        Object.entries(modelFiles).map(async ([name,path]) => [name,await assetAvailable(path)])
+      ));
+      const modules = await window.zombieModulesReady;
+      zombieModules = modules || {
+        cloneSkeleton: object => object.clone(true),
+        AnimationMixer: THREE.AnimationMixer,
+        LoopRepeat: THREE.LoopRepeat,
+        LoopOnce: THREE.LoopOnce
+      };
+      const jobs = [];
+      if (modules && available.zombie) jobs.push(loadZombieTemplate());
+      if (modules && available.player) jobs.push(loadPlayerAvatar());
+      if (modules && available.bat && available.pistol) jobs.push(loadWeaponAssets());
+      if (modules && available.crate) jobs.push(loadMysteryCrate());
+      const results = await Promise.allSettled(jobs);
+      for (const result of results){
+        if (result.status === "rejected") console.warn("Optional art asset unavailable:",result.reason);
+      }
+      if (!zombieTemplate) createFallbackZombieTemplate();
+      if (!playerAvatarModel) createFallbackSurvivor();
+      document.getElementById("assetStatus").textContent =
+        available.zombie && zombieTemplate && !zombieTemplate.userData.proceduralZombie
+        ? "MODEL PACK ACTIVE" : "STANDALONE ART MODE";
       survival.started = true;
       survival.gameOver = false;
       survival.health = survival.maxHealth;
@@ -2570,15 +3066,19 @@
         }
       }
       if (!spawn) spawn = spawnPoint.clone();
-      const model = zombieModules.cloneSkeleton(zombieTemplate);
+      const model = zombieTemplate.userData.proceduralZombie
+        ? zombieTemplate.clone(true) : zombieModules.cloneSkeleton(zombieTemplate);
       model.rotation.y = Math.PI;
       const actor = new THREE.Group();
       actor.position.copy(spawn);
       actor.add(model);
       scene.add(actor);
-      const mixer = new zombieModules.AnimationMixer(model);
+      const procedural = !!model.userData.proceduralZombie;
+      const mixer = procedural ? null : new zombieModules.AnimationMixer(model);
+      if (procedural) model.scale.setScalar(0.91+Math.random()*0.17);
       const zombie = {
-        group:actor,mixer,action:null,health:1+Math.floor((survival.wave-1)/2),
+        group:actor,mixer,procedural,model,walkPhase:Math.random()*Math.PI*2,
+        action:null,health:1+Math.floor((survival.wave-1)/2),
         speed:0.82+Math.min(0.5,survival.wave*0.035),state:"chase",attackCooldown:0.5,
         attackTimer:0,deathTimer:0,blockedTime:0,hitFlash:0,
         knockback:new THREE.Vector3(),deathRoll:(Math.random()<0.5?-1:1)*1.3,
@@ -2616,7 +3116,19 @@
       }
       for (let i=zombies.length-1; i>=0; i--){
         const zombie = zombies[i];
-        zombie.mixer.update(dt);
+        if (zombie.mixer) zombie.mixer.update(dt);
+        if (zombie.procedural){
+          zombie.walkPhase += dt*(zombie.state === "dead" ? 0 : 5.0*zombie.speed);
+          const pace = zombie.state === "dead" ? 0 : Math.sin(zombie.walkPhase);
+          const attack = zombie.attackTimer>0 ? Math.sin((1-zombie.attackTimer/0.8)*Math.PI) : 0;
+          const part = name => zombie.model.getObjectByName(name);
+          part("infectedLeftLeg").rotation.x = pace*0.47;
+          part("infectedRightLeg").rotation.x = -pace*0.47;
+          part("infectedLeftArm").rotation.x = -0.36-pace*0.33-attack*0.8;
+          part("infectedRightArm").rotation.x = -0.36+pace*0.33-attack*0.8;
+          part("infectedHead").rotation.z = Math.sin(zombie.walkPhase*0.57)*0.075;
+          zombie.model.position.y = Math.abs(Math.sin(zombie.walkPhase))*0.026;
+        }
         if (zombie.state === "dead"){
           zombie.deathTimer -= dt;
           zombie.group.rotation.z += (zombie.deathRoll-zombie.group.rotation.z)*Math.min(1,dt*6);
@@ -2698,9 +3210,11 @@
       playerDamageFlash = 0.28;
       playGameplayTone(92,0.18,"sawtooth",0.06);
       if (survival.health === 0){
+        reloadTimer=0;reloadWeaponId=null;
         survival.gameOver = true;
         waveSpawnQueue = 0;
-        hud.textContent = `OUTBREAK OVER | Wave ${survival.wave}\nPress R or Reset outbreak to try again`;
+        gameToast.hidden = false;
+        gameToast.textContent = `OUTBREAK OVER — REACHED WAVE ${survival.wave} · PRESS R TO RESTART`;
       }
       updateSurvivalHud();
     }
@@ -2733,6 +3247,7 @@
 
     function damageZombie(zombie,amount){
       if (!zombie || zombie.state === "dead") return;
+      hitMarkerTimer=.15;
       zombie.health -= amount;
       zombie.hitFlash = 0.12;
       if (zombie.health <= 0){
@@ -2751,7 +3266,7 @@
     }
 
     function attackZombie(origin,direction){
-      if (!survival.started || survival.gameOver || playerAttackCooldown > 0) return;
+      if (!survival.started || survival.gameOver || gamePaused || playerAttackCooldown > 0) return;
       playerAttackCooldown = 0.48;
       batSwingTimer = 0.34;
       if (!origin || !direction){
@@ -2790,21 +3305,30 @@
     }
 
     function updateSurvivalHud(){
-      if (!survival.started || survival.gameOver) return;
-      const alive = zombies.filter(zombie => zombie.state !== "dead").length+waveSpawnQueue;
-      const waveText = waveIntermissionActive ? `Next wave in ${Math.max(1,Math.ceil(waveBreakTimer))}s` : `Zombies ${alive}`;
-      const pointerHint = pointerLockWarning ? `\n${pointerLockWarning}` : "";
-      const ammoText = equippedWeapon === "bat" ? "" : ` | Ammo ${survival.ammo}/${survival.reserveAmmo}`;
-      const upgradeText = equippedWeapon === "bat" ? "" : ` Lv ${weaponUpgradeLevel}`;
-      const message = gameMessageTimer > 0 ? `\n${gameMessage}` : "";
+      if (!survival.started) return;
+      const alive = zombies.filter(z => z.state !== "dead").length + waveSpawnQueue;
+      waveStat.textContent = String(survival.wave).padStart(2,"0");
+      enemyStat.textContent = waveIntermissionActive
+        ? `NEXT IN ${Math.max(1,Math.ceil(waveBreakTimer))}S`
+        : `${alive} INFECTED REMAIN`;
+      healthStat.textContent = Math.ceil(survival.health);
+      healthFill.style.width = `${clamp(survival.health/survival.maxHealth*100,0,100)}%`;
+      coinsStat.textContent = survival.coins.toLocaleString();
+      weaponStat.textContent = survival.weapon.toUpperCase() + (weaponUpgradeLevel ? ` // MK ${weaponUpgradeLevel+1}` : "");
+      ammoStat.textContent = equippedWeapon === "bat" ? "MELEE // READY"
+        : `${survival.ammo} / ${survival.reserveAmmo} ROUNDS`;
+      const nearbyCrate = mysteryBox && yawObject.position.distanceTo(mysteryBox.position)<5;
       const barricade = nearestBarricade(5);
-      const barricadeText = barricade && barricade.built ? `\nEntrance barricade ${Math.ceil(barricade.health)}/${barricade.maxHealth}` : "";
-      const boxHint = mysteryBox && yawObject.position.distanceTo(mysteryBox.position) < 5 ?
-        "\nMystery box: E buy | U upgrade | F ammo" : "";
-      const barricadeHint = barricade ? `\nEntrance: ${barricade.built ? "E repair / B remove" : "B build barricade"}` : "";
       const door = nearestCollegeDoor(7);
-      const doorText = door && !door.open ? `\nEntrance door ${Math.ceil(door.health)}/${door.maxHealth} | E open` : "";
-      hud.textContent = `WAVE ${survival.wave} | ${waveText}\nHealth ${survival.health}/${survival.maxHealth} | Coins ${survival.coins}\n${survival.weapon}${upgradeText}${ammoText} | WASD move, Shift sprint, V view, click attack, E interact${doorText}${barricadeText}${barricadeHint}${boxHint}${message}${pointerHint}`;
+      const prompt = nearbyCrate ? "E BUY MYSTERY WEAPON · U UPGRADE · F AMMO" :
+        barricade ? `B ${barricade.built ? "REMOVE BARRICADE" : "BUILD BARRICADE"} · E REPAIR` :
+        door && !door.open ? "E OPEN ENTRANCE" : "";
+      interactionPrompt.hidden = !prompt;
+      interactionPrompt.textContent = prompt;
+      if (!survival.gameOver){
+        gameToast.hidden = gameMessageTimer <= 0 && !pointerLockWarning;
+        gameToast.textContent = gameMessageTimer > 0 ? gameMessage : (pointerLockWarning || "");
+      }
     }
 
     function showGameMessage(message,duration=2.4){
@@ -2828,6 +3352,8 @@
     }
 
     function equipWeapon(weaponId){
+      // Switching cannot finish the previous weapon's reload or duplicate ammunition.
+      reloadTimer=0;reloadWeaponId=null;
       if (weaponId !== "bat" && !weaponInventory[weaponId]){
         showGameMessage("That weapon is not in your inventory");
         return;
@@ -2870,18 +3396,33 @@
     }
 
     function reloadWeapon(){
-      if (equippedWeapon === "bat" || !weaponInventory[equippedWeapon]) return;
-      const spec = weaponCatalog[equippedWeapon];
-      const inventory = weaponInventory[equippedWeapon];
-      const transfer = Math.min(spec.magazineSize-inventory.ammo,inventory.reserve);
-      if (transfer <= 0){
-        showGameMessage("No reserve ammo");
-        return;
+      if (reloadTimer>0) return;
+      if (equippedWeapon==="bat" || !weaponInventory[equippedWeapon]) return;
+      const inventory=weaponInventory[equippedWeapon];
+      const spec=weaponCatalog[equippedWeapon];
+      if (inventory.ammo>=spec.magazineSize) {
+        showGameMessage("Magazine already full");return;
       }
-      inventory.ammo += transfer;
-      inventory.reserve -= transfer;
-      syncEquippedWeapon();
-      showGameMessage("Reloaded");
+      if (inventory.reserve<=0){showGameMessage("No reserve ammo");return;}
+      reloadWeaponId=equippedWeapon;
+      reloadTimer=equippedWeapon==="shotgun" ? 1.65 : 1.25;
+      playGameplayTone(190,.07,"triangle",.025);
+      showGameMessage("RELOADING…",reloadTimer);
+    }
+    function updateReload(dt){
+      if (reloadTimer<=0) return;
+      reloadTimer-=dt;
+      if (reloadTimer>0) return;
+      const weaponId=reloadWeaponId;reloadWeaponId=null;
+      if (!weaponId || weaponId!==equippedWeapon || !weaponInventory[weaponId]) return;
+      const spec=weaponCatalog[weaponId],inventory=weaponInventory[weaponId];
+      const transfer=Math.min(spec.magazineSize-inventory.ammo,inventory.reserve);
+      if(transfer>0){
+        inventory.ammo+=transfer;inventory.reserve-=transfer;
+        syncEquippedWeapon();
+        showGameMessage("RELOAD COMPLETE");
+        playGameplayTone(440,.07,"triangle",.025);
+      }
     }
 
     function refillAmmo(){
@@ -2942,7 +3483,7 @@
         attackZombie(origin,direction);
         return;
       }
-      if (weaponFireCooldown > 0 || !weaponInventory[equippedWeapon]) return;
+      if (weaponFireCooldown > 0 || reloadTimer>0 || !weaponInventory[equippedWeapon]) return;
       const spec = weaponCatalog[equippedWeapon];
       const inventory = weaponInventory[equippedWeapon];
       if (inventory.ammo <= 0){
@@ -2951,6 +3492,8 @@
       }
       weaponFireCooldown = spec.rate;
       inventory.ammo--;
+      recoilAmount=Math.min(.19,recoilAmount+(equippedWeapon==="shotgun"?.16:.075));
+      muzzleTimer=.075;
       playGameplayTone(equippedWeapon === "launcher" ? 170 : 340,0.09,"square",0.035);
       syncEquippedWeapon();
       if (!origin || !direction){
@@ -3423,6 +3966,8 @@
     }
 
     function resetEnvironment(){
+      gamePaused=false;
+      pausePanel.hidden=true;
       for (const mesh of [...destructibleMeshes]){
         if (!resettableMeshes.has(mesh)) removeDestructible(mesh);
       }
@@ -3489,6 +4034,8 @@
       weaponFireCooldown = 0;
       gameMessage = "";
       gameMessageTimer = 0;
+      reloadTimer=0;reloadWeaponId=null;recoilAmount=0;muzzleTimer=0;
+      gameToast.hidden=true;
       syncEquippedWeapon();
       waveSpawnQueue = 0;
       waveSpawnTimer = 0;
@@ -3513,7 +4060,7 @@
       selectedItem = "bat";
       selectItem(selectedItem);
       if (survival.started) startNextWave();
-      else hud.textContent = "WASD + mouse | Hold Shift to sprint | Space to jump | V view";
+      else updateSurvivalHud();
     }
 
     resetBtn.addEventListener("click", resetEnvironment);
@@ -3574,6 +4121,29 @@
       return { src, gain, panner };
     }
 
+    function createProceduralStormAudio(){
+      if (!audioCtx || !master) return;
+      const length=Math.floor(audioCtx.sampleRate*3);
+      const buffer=audioCtx.createBuffer(1,length,audioCtx.sampleRate);
+      const samples=buffer.getChannelData(0);
+      let noise=0;
+      for(let i=0;i<length;i++){
+        noise=(noise*.985)+(Math.random()*2-1)*.015;
+        samples[i]=noise*.35+(Math.random()*2-1)*.035;
+      }
+      const source=audioCtx.createBufferSource();
+      source.buffer=buffer;source.loop=true;
+      const filter=audioCtx.createBiquadFilter();
+      filter.type="lowpass";filter.frequency.value=500;
+      const gain=audioCtx.createGain();gain.gain.value=.33;
+      source.connect(filter);filter.connect(gain);gain.connect(master);
+      source.start();
+      ambientNoiseSource=source;
+    }
+    let ambientNoiseSource=null;
+    volumeSetting.addEventListener("input",() => {
+      if (master) master.gain.value=Number(volumeSetting.value)/100;
+    });
     const MIN_CORNER_REL = 0.10;
     const CURVE_POW = 1.65;
 
@@ -3670,15 +4240,21 @@
 
     // ===================== WebXR Enter VR button =====================
     const vrBtn = document.createElement("button");
-    vrBtn.textContent = "Enter VR";
+    vrBtn.textContent = "ENTER VR";
     vrBtn.disabled = true;
     vrBtn.style.position = "fixed";
     vrBtn.style.right = "12px";
     vrBtn.style.bottom = "12px";
     vrBtn.style.zIndex = "6";
-    vrBtn.style.borderRadius = "14px";
+    vrBtn.style.borderRadius = "2px";
     vrBtn.style.padding = "10px 14px";
     vrBtn.style.fontWeight = "800";
+    vrBtn.style.background = "#bb5843";
+    vrBtn.style.color = "#ffffff";
+    vrBtn.style.border = "1px solid #df8b73";
+    vrBtn.style.borderRadius = "2px";
+    vrBtn.style.fontFamily = "ui-monospace,Consolas,monospace";
+    vrBtn.style.fontSize = "11px";
     vrBtn.style.display = "none";
     document.body.appendChild(vrBtn);
 
@@ -3800,65 +4376,45 @@
         setStatus("Starting…\n(Desktop) requesting pointer lock…");
         requestLock();
 
-        // Audio context (Quest-friendly latency hint)
-        setStatus("Creating AudioContext…");
-        showProgress("Creating audio engine…", 0);
-
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
-        await audioCtx.resume();
-
-        master = audioCtx.createGain();
-        master.gain.value = 0.75;
-        master.connect(audioCtx.destination);
-
-        // Audio files (48) sequential
-        const urls = [];
-        for (let roomId=1; roomId<=ROOM_COUNT; roomId++){
-          for (let corner=1; corner<=4; corner++){
-            urls.push(asset(`audio/room${roomId}-${corner}.mp3`));
+        // Audio is optional: GitHub Pages repositories can start without the 48 MP3 files.
+        setStatus("Preparing survival systems…");
+        showProgress("Initialising audio and environment…", 15);
+        try{
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)({latencyHint:"interactive"});
+          await audioCtx.resume();
+          master = audioCtx.createGain();
+          master.gain.value = Number(volumeSetting.value)/100;
+          master.connect(audioCtx.destination);
+          if (await assetAvailable("audio/room1-1.mp3")){
+            const urls=[];
+            for (let roomId=1;roomId<=ROOM_COUNT;roomId++){
+              for (let corner=1;corner<=4;corner++) urls.push(asset(`audio/room${roomId}-${corner}.mp3`));
+            }
+            const buffers=[];
+            for (let index=0;index<urls.length;index+=8){
+              const batch=await Promise.allSettled(urls.slice(index,index+8).map(url=>loadBuffer(audioCtx,url)));
+              buffers.push(...batch.map(result=>result.status==="fulfilled"?result.value:null));
+              showProgress("Loading spatial audio…",15+55*(buffers.length/urls.length));
+            }
+            let index=0;
+            for (let roomIndex=0;roomIndex<ROOM_COUNT;roomIndex++){
+              for (let cornerIndex=0;cornerIndex<4;cornerIndex++){
+                const buffer=buffers[index++];
+                if (!buffer) continue;
+                const node=createCornerSource(audioCtx,buffer,roomCorners[roomIndex][cornerIndex]);
+                sources.push({roomIndex,cornerIndex,node,baseGain:1,currentGain:0});
+              }
+            }
           }
+          if (!sources.length) createProceduralStormAudio();
+        }catch(audioError){
+          console.warn("Audio not available; gameplay will continue:",audioError);
         }
-
-        let audDone = 0;
-        const AUD_TOTAL = urls.length;
-        setStatus("Loading storm ambience…");
-        showProgress("Loading ambience… (0/48)", 0);
-
-        const buffers = [];
-        for (const u of urls){
-          const buf = await loadBuffer(audioCtx, u, () => {
-            audDone++;
-            setProgressPhase("Loading ambience…", audDone, AUD_TOTAL);
-          });
-          buffers.push(buf);
-        }
-
-        // Create sources
-        setStatus("Preparing campus ambience…");
-        showProgress("Starting ambience…", 100);
-
-        let k = 0;
-        for (let roomIndex=0; roomIndex<ROOM_COUNT; roomIndex++){
-          const corners = roomCorners[roomIndex];
-          for (let cornerIndex=0; cornerIndex<4; cornerIndex++){
-            const buf = buffers[k++];
-            const node = createCornerSource(audioCtx, buf, corners[cornerIndex]);
-            sources.push({
-              roomIndex,
-              cornerIndex,
-              node,
-              baseGain: 1.0,
-              currentGain: 0
-            });
-          }
-        }
-
-        setStatus("Loading the playable character, zombie and supplied weapon models…");
-        showProgress("Loading game models and textures…", 92);
+        showProgress("Deploying survival encounters…",82);
         await startSurvival();
-
+        hud.hidden = false;
         hideProgress();
-        setStatus("Survival ready.\nThe first wave is approaching.\n\nTap 'Enter VR' (Quest Browser) when ready.");
+        setStatus("Survival ready. First wave approaching.");
         crosshair.style.display = "block";
         fadeOverlayOut();
 
@@ -3870,9 +4426,8 @@
         hideProgress();
         setStatus(
           "ERROR\n\n" + (err?.message ? err.message : String(err)) +
-          "\n\nFixes:\n" +
-          "- Serve this folder over HTTP, not file://\n" +
-          "- Check DevTools → Network for the failing asset URL\n"
+          "\n\nThe game engine or a required local module could not initialise.\n" +
+          "Open the game via GitHub Pages or a local HTTP server.\n"
         );
         startBtn.disabled = false;
       }
@@ -3916,7 +4471,7 @@
       lightningTimer -= dt;
       if (lightningTime > 0){
         lightningTime = Math.max(0,lightningTime-dt);
-        lightning.intensity = lightningTime > 0.1 ? 1.7 : 0.8;
+        lightning.intensity = (lightningTime > 0.1 ? 1.7 : 0.8)*(reducedFlashSetting.checked ? 0.18 : 1);
       } else {
         lightning.intensity = 0;
         if (lightningTimer <= 0){
@@ -3928,12 +4483,25 @@
 
     function frame(){
       const dt = Math.min(0.05, clock.getDelta());
+      if (gamePaused && !renderer.xr.isPresenting){
+        renderer.render(scene,camera);
+        return;
+      }
       avatarFrameStart.copy(yawObject.position);
       playerAttackCooldown = Math.max(0,playerAttackCooldown-dt);
       playerDamageCooldown = Math.max(0,playerDamageCooldown-dt);
       playerDamageFlash = Math.max(0,playerDamageFlash-dt);
       damageFlashElement.style.opacity = String(playerDamageFlash*0.75);
       weaponFireCooldown = Math.max(0,weaponFireCooldown-dt);
+      updateReload(dt);
+      recoilAmount+= (0-recoilAmount)*(1-Math.exp(-13*dt));
+      muzzleTimer=Math.max(0,muzzleTimer-dt);
+      muzzleFlash.visible=muzzleTimer>0 && !renderer.xr.isPresenting && !thirdPersonMode;
+      muzzleFlash.material.opacity=muzzleTimer/.075;
+      if (suppliedPistolFirstPerson) suppliedPistolFirstPerson.position.z=-.62+recoilAmount*.8;
+      if (sidearmModel) sidearmModel.position.z=-.90+recoilAmount;
+      hitMarkerTimer=Math.max(0,hitMarkerTimer-dt);
+      crosshair.style.filter=hitMarkerTimer>0 ? "drop-shadow(0 0 5px #e9634a)" : "";
       gameMessageTimer = Math.max(0,gameMessageTimer-dt);
       updateBatSwing(dt);
 
