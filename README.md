@@ -1,0 +1,3 @@
+# The Outbreak — asset integration build
+Serve this directory using `python -m http.server 8000` and open http://localhost:8000. For GitHub Pages publish the directory contents. Internet access is required for pinned Three.js r160 ES modules and FBX loaders from jsDelivr. The recovered local UMD library is retained but is not used by the module build.
+This is an intermediate build, not a fully validated overhaul. Original game logic is retained.
