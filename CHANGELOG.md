@@ -1,15 +1,17 @@
-# Changelog — Resurgence 0.2
+# Resurgence — model and animation integration
 
-- Replaced prototype menu with cinematic survival-horror launch interface and controls reference.
-- Added responsive HUD: wave, enemy count, health, coins, weapon, ammo, prompts and status messages.
-- Added real pause/settings panel: graphics preset, exposure, volume and reduced lightning.
-- Fixed startup requiring 48 external MP3 files; added procedural storm audio when absent.
-- Added optional FBX model checks and procedural fallback zombie/survivor when missing.
-- Fixed `index.html` module imports: local pinned Three.js r159 core, FBXLoader, SkeletonUtils, fflate and NURBS dependencies.
-- Added higher resolution generated building facades and weathered concrete materials.
-- Added batched instanced grass, urban debris, wet puddles, storm-damaged barriers, warning cones and streetlights.
-- Added firearm recoil, muzzle flash, hit feedback and delayed/cancellable reload.
-- Preserved survival waves, barricades, mystery box, weapon categories, vehicles, camera modes and WebXR code.
-- Improved GitHub Pages setup instructions and honest missing-asset reporting.
+- Uploaded and activated the **actual supplied** animated zombie FBX and its PBR textures.
+- Uploaded and activated the **actual supplied** Miyako skinned FBX and materials.
+- Uploaded and activated the **actual supplied** post-apocalyptic bat FBX with separate wood, metal and fabric material maps.
+- Uploaded and activated the supplied handgun model, matching maps and smaller crate.
+- Uploaded environment art pack with scanned cement, weathered wall and vegetation textures.
+- Introduced sequential/concurrent multipart ZIP downloading, local fflate decompression, FBXLoader parsing, image texture cache, and loose-asset fallback.
+- Rebuilt bat orientation around the model's narrow grip endpoint, rather than its centre. Swing now uses anticipation, strike, follow-through and recovery.
+- Synced melee hit registration to the visible swing impact.
+- Added a visible gloved first-person bat grip.
+- Added lightweight animated DEF-bone locomotion for Miyako, whose source FBX contains no animation stacks.
+- Preserved zombie Idle/Walk/Attack/Death clips and delayed zombie strikes until contact during the attack.
+- Preserved controls, survival mechanics, weather, camera switching, vehicles and WebXR integration.
+- Original fallback art remains available if a pack is absent or fails.
 
-**Still pending:** upload original binary art pack; run real browser/WebGL and Quest headset gameplay/performance inspection.
+Remaining: device-level visual QA, Quest frame-rate profiling, character clip authoring/retargeting and exhaustive collision tests.
