@@ -874,7 +874,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           const fitted=fitSuppliedBatToGrip(source);
           suppliedBatFirstPerson=fitted;
           suppliedBatThirdPerson=fitted.clone(true);
-          batModel.children.forEach(child=>child.visible=false);
+          batModel.children.forEach(child=>{
+            if(child.name!=="Melee gripping hand")child.visible=false;
+          });
           batModel.add(fitted);
           const xr=fitted.clone(true);
           xrBatModel.children.forEach(child=>child.visible=false);
@@ -2963,8 +2965,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
             object.frustumCulled = false;
           });
           if (meshCount === 0) throw new Error("The supplied FBX contains no renderable mesh.");
-          if (!model.animations || model.animations.length === 0){
-            throw new Error("The supplied FBX contains no animation clips.");
+          if (!model.animations?.length){
+            console.warn("Supplied zombie mesh loaded without clips; using movement fallback.");
           }
           model.updateMatrixWorld(true);
           const bounds = new THREE.Box3().setFromObject(model);
@@ -3301,7 +3303,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         group:actor,mixer,procedural,model,walkPhase:Math.random()*Math.PI*2,
         action:null,health:1+Math.floor((survival.wave-1)/2),
         speed:0.82+Math.min(0.5,survival.wave*0.035),state:"chase",attackCooldown:0.5,
-        attackTimer:0,deathTimer:0,blockedTime:0,hitFlash:0,
+        attackTimer:0,queuedStrike:null,deathTimer:0,blockedTime:0,hitFlash:0,
         knockback:new THREE.Vector3(),deathRoll:(Math.random()<0.5?-1:1)*1.3,
         turnRate:2.8+Math.random()*1.5,animationOffset:Math.random()*0.35
       };
@@ -3372,12 +3374,38 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         const distance = Math.hypot(dx,dz);
         if (zombie.attackTimer > 0){
           zombie.attackTimer = Math.max(0,zombie.attackTimer-dt);
+          if(zombie.queuedStrike){
+            zombie.queuedStrike.time-=dt;
+            if(zombie.queuedStrike.time<=0){
+              const strike=zombie.queuedStrike;
+              zombie.queuedStrike=null;
+              // Contact is checked again, so a dodged bite cannot cause damage.
+              if(strike.kind==="player" &&
+                  zombie.group.position.distanceTo(yawObject.position)<1.83){
+                damagePlayer(strike.damage);
+              }else if(strike.kind==="barricade" && strike.target.built &&
+                  zombie.group.position.distanceTo(strike.target.position)<3.15){
+                damageBarricade(strike.target,strike.damage);
+              }else if(strike.kind==="door" && !strike.target.open &&
+                  zombie.group.position.distanceTo(strike.target.position)<3.15){
+                strike.target.health=Math.max(0,strike.target.health-strike.damage);
+                if(strike.target.health===0){
+                  strike.target.broken=true;
+                  setCollegeDoorOpen(strike.target,true);
+                  showGameMessage("Zombies broke through the entrance");
+                }
+              }
+            }
+          }
           continue;
         }
         if (distance < 1.65 && zombie.attackCooldown <= 0){
           zombie.attackCooldown = Math.max(1.05,1.8-survival.wave*0.025);
           zombie.attackTimer = playZombieAnimation(zombie,"attack");
-          damagePlayer(8+Math.min(7,survival.wave));
+          zombie.queuedStrike={
+            kind:"player",time:Math.max(.18,zombie.attackTimer*.48),
+            damage:8+Math.min(7,survival.wave)
+          };
           continue;
         }
         const targetYaw = Math.atan2(-dx,-dz);
@@ -3400,16 +3428,15 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
             if (barricade && zombie.blockedTime > 0.6 && zombie.attackCooldown <= 0){
               zombie.attackCooldown = 1.25;
               zombie.attackTimer = playZombieAnimation(zombie,"attack");
-              damageBarricade(barricade,18);
+              zombie.queuedStrike={
+                kind:"barricade",target:barricade,time:Math.max(.18,zombie.attackTimer*.48),damage:18
+              };
             } else if (blockedDoor && zombie.blockedTime > 0.6 && zombie.attackCooldown <= 0){
               zombie.attackCooldown = 1.25;
               zombie.attackTimer = playZombieAnimation(zombie,"attack");
-              blockedDoor.health = Math.max(0,blockedDoor.health-18);
-              if (blockedDoor.health === 0){
-                blockedDoor.broken = true;
-                setCollegeDoorOpen(blockedDoor,true);
-                showGameMessage("Zombies broke through the entrance");
-              }
+              zombie.queuedStrike={
+                kind:"door",target:blockedDoor,time:Math.max(.18,zombie.attackTimer*.48),damage:18
+              };
             } else if (!barricade && !blockedDoor && zombie.blockedTime > 2.4){
               detourZombie(zombie,dx,dz);
               zombie.blockedTime = 0;
@@ -3473,11 +3500,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       zombie.hitFlash = 0.12;
       if (zombie.health <= 0){
         zombie.state = "dead";
+        zombie.queuedStrike=null;
         zombie.deathTimer = playZombieAnimation(zombie,"death");
         zombie.deathTimer = Math.max(0.75,zombie.deathTimer);
         survival.coins += 100;
         playGameplayTone(150,0.22,"triangle",0.06);
       } else {
+        zombie.queuedStrike=null;
         zombie.attackTimer = playZombieAnimation(zombie,"hit")*0.45;
         zombie.knockback.copy(zombie.group.position).sub(yawObject.position).setY(0);
         if (zombie.knockback.lengthSq() > 0.001) zombie.knockback.normalize().multiplyScalar(2.4);
@@ -3897,6 +3926,24 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       repair.position.y=height;
       batModel.add(repair);
     }
+    const meleeGlove=new THREE.Group();
+    meleeGlove.name="Melee gripping hand";
+    const gloveLeather=new THREE.MeshStandardMaterial({color:0x252e31,roughness:.94,metalness:.03});
+    const sleeveMat=new THREE.MeshStandardMaterial({color:0x354249,roughness:.96});
+    const gripPalm=new THREE.Mesh(new THREE.SphereGeometry(.091,12,10),gloveLeather);
+    gripPalm.position.set(.012,.105,.005);
+    gripPalm.scale.set(.92,.75,.82);
+    meleeGlove.add(gripPalm);
+    const gripWrist=new THREE.Mesh(new THREE.CylinderGeometry(.075,.105,.24,12),sleeveMat);
+    gripWrist.position.set(.045,-.085,.035);
+    gripWrist.rotation.z=-.28;
+    meleeGlove.add(gripWrist);
+    for(const offset of [-.062,-.022,.02,.061]){
+      const knuckle=new THREE.Mesh(new THREE.SphereGeometry(.023,8,6),gloveLeather);
+      knuckle.position.set(offset,.14,-.066);
+      meleeGlove.add(knuckle);
+    }
+    batModel.add(meleeGlove);
     batModel.position.set(.44,-.47,-.72);
     batModel.rotation.set(-.22,-.06,.35);
     camera.add(batModel);
