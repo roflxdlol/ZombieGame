@@ -26,3 +26,8 @@
 9. Test Quest VR enter/exit/controller inputs separately and profile its refresh rate.
 
 Do not claim the build is bug-free or fully validated until the manual checks pass.
+
+## Additional startup regression check
+- In a headless Chromium test with the WebGL renderer substituted by a no-op mock and all optional art/audio requests unavailable, **START SURVIVAL** reached `Survival ready. First wave approaching.` after the 2-second asset-probe deadlines.
+- Confirmed `#hud` became visible, the first wave was initialised and the status switched to `STANDALONE ART MODE`.
+- No JavaScript page exceptions were reported in that simulated-renderer startup test. This is **not** a real WebGL rendering or performance test.
