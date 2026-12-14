@@ -1,15 +1,21 @@
-# Optional art and audio pack
+# Supplied art inventory and packing
 
-The binary FBX models, texture images and 48 MP3 ambience files have not yet been uploaded to this GitHub repository. The game remains playable with procedural fallback models and ambience.
+The original supplied models **are now present in GitHub** in binary files under `assets/packs/`. The files ending `.pak` are pieces of ZIP files, not independent ZIPs. They are joined in numeric order by `loadAssetPack()` in `index.html`.
 
-These are the exact expected paths for key original assets:
-- `assets/zombie/Zombie.fbx` plus `lambert3SG_albedo.jpg`, `lambert3SG_AO.jpg`, `lambert3SG_metallic.jpg`, `lambert3SG_normal.png` and `lambert3SG_roughness.jpg` in `assets/zombie/`.
-- `assets/player/miyako_viewer.fbx` and associated `assets/player/textures/i_mtl_miyako_*.png`.
-- `assets/gun/Gun_Lows.fbx` and matching `assets/gun/Gun*_BaseColor.png`, `Gun*_Roughness.png`.
-- `assets/bat/Baseball bat/Post-Apocalyptic Baseball Bat.fbx` and `assets/bat/bat-textures/`.
-- `assets/mystery-crate.fbx`.
-- `assets/extras/dirty-leaking-concrete-wall/textures/btn_krnl_u1_v1_diffuse-denoise.jpeg`.
-- `assets/extras/cement-floor-with-leaves-scan/textures/suelo_u1_v1_4.jpg`.
-- `audio/room1-1.mp3` through `audio/room12-4.mp3`.
+| Pack | Files | Size compressed | Contents |
+|---|---:|---:|---|
+| zombie | 1 | 1.98 MB | Zombie.fbx plus 5 texture maps |
+| player | 8 | 13.52 MB | miyako_viewer.fbx plus 38 texture maps |
+| bat | 16 | 27.79 MB | Post-Apocalyptic Baseball Bat.fbx plus 6 texture maps |
+| gun | 5 | 8.51 MB | Gun_Lows.fbx plus 17 material maps |
+| environment | 5 | 7.62 MB | SM_Crate_Cine.fbx, Idle.fbx, concrete and wall scans, xeric grass maps |
 
-Case-sensitive paths matter on GitHub Pages. Use Git LFS where supported for large FBX files; GitHub rejects single Git blobs over 100 MB. Third-party art requires redistribution rights. No external model has been silently passed off as a supplied asset.
+Original model geometry and embedded animations were copied from your provided source assets. PNG/JPEG images were resized to a maximum 1024–2048 pixels and recompressed when beneficial. ZIP archives use DEFLATE and are verified with CRC checks. The source ZIP archive was not redistributed.
+
+The game's model loader uses `unzipSync` (provided by the local Three.js dependency) and `FBXLoader.parse()`. It first attempts packaged models, then loose original asset paths when present. The loading screen may remain visible while assets download.
+
+### Not yet integrated
+The alternate 68 MB `mystery-crate.fbx` was omitted due size; the alternate supplied `SM_Crate_Cine.fbx` is used instead. The included Idle.fbx clip is not retargeted to Miyako's Blender control rig; procedural joint movement avoids a rest-pose slider, but professional authored walk/run/attack clips remain desirable.
+
+### Redistribution and performance
+Ensure you hold redistribution rights for all supplied third-party art before sharing the public GitHub repository. This build's original game and model pack may consume significant texture, mesh and animation memory in standalone Quest VR.
