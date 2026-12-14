@@ -1,0 +1,542 @@
+[
+  {
+    "pack": "bat",
+    "name": "bat/Baseball bat/Post-Apocalyptic Baseball Bat.fbx",
+    "bytes": 27312764,
+    "sha256": "c52f6a5ea33b0591e8291edfecded5bc329c5838f2fd2d65b246765dd20503d1"
+  },
+  {
+    "pack": "bat",
+    "name": "bat/bat-textures/fabric-base.png",
+    "bytes": 167352,
+    "sha256": "b989cfac075632d26de68edc7b1dd87ad2f67dbc81c4415f037445a4a2055f5f"
+  },
+  {
+    "pack": "bat",
+    "name": "bat/bat-textures/bat-roughness.png",
+    "bytes": 94516,
+    "sha256": "786791cd095048279cde5d1bb314751ecead45077e1453e89530f3b448c33b0c"
+  },
+  {
+    "pack": "bat",
+    "name": "bat/bat-textures/fabric-roughness.png",
+    "bytes": 130353,
+    "sha256": "e88dc122375970c723016fde5870fc205a9f773254e40798724fc2c4974d70c8"
+  },
+  {
+    "pack": "bat",
+    "name": "bat/bat-textures/nail-base.png",
+    "bytes": 309563,
+    "sha256": "bcadc0fd1200a93ebfe72c49e4a5379a011f7916a1022888cad6da7f224ee019"
+  },
+  {
+    "pack": "bat",
+    "name": "bat/bat-textures/bat-base.png",
+    "bytes": 158428,
+    "sha256": "25e12b742f6a92511b90f001c32c17e253a9da41657200668468810a05df7121"
+  },
+  {
+    "pack": "bat",
+    "name": "bat/bat-textures/nail-roughness.png",
+    "bytes": 242569,
+    "sha256": "90a98504af34de92bf3a4ef12c12e454a9e67db4e730d31c453b7fa9c5ff846a"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/Gun_Lows.fbx",
+    "bytes": 4494220,
+    "sha256": "dc9893fd43b116351dec585fd7b3f1e6b96ac85af217a40ad1fd4a106dd3a9ef"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunSite_Metallic.png",
+    "bytes": 500860,
+    "sha256": "da005e5797eaaddf8bc6af03dba655a498bfb36c800565bcadfa34476d16c189"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunVents_Metallic.png",
+    "bytes": 250345,
+    "sha256": "cff3a4baa90a02789db53ac469fd7f5146d705215a19cc014aa9fb6393df911a"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/Gun_BaseColor.png",
+    "bytes": 187835,
+    "sha256": "4a5df48abba60e83267a21ec013e035c58f7bc6a7af217ba7dbb064ab983914d"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/Gun_Metallic.png",
+    "bytes": 236693,
+    "sha256": "de5c5c283c1f9d117192c8aa26cdc84f5e8cadd6452f571e3ae15223be89cdd6"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunSite_Roughness.png",
+    "bytes": 481387,
+    "sha256": "ec2a79c82321292434de62165cf05704366ade5fc75beae9ac4d8d915392c170"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunVents_Normal.png",
+    "bytes": 229590,
+    "sha256": "9211805a08033afdb987af939e9285e6faf94506ec9acd2217876b2f5c8f1fe4"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/Gun_Normal.png",
+    "bytes": 275117,
+    "sha256": "6c3e6d083c60fc553f5029333c9298b992441a387646b856152efd67f3e2d7ab"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunSite_BaseColor.png",
+    "bytes": 238496,
+    "sha256": "65ac3e65e558216e9861498e6a0c4718757a063784e5443c5358325c1260ecbf"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunSite_Normal.png",
+    "bytes": 129118,
+    "sha256": "75e56c15fd80ce971b600047ea8aab26d9f8e2a55990cd4557d911a4735daae6"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/Gun_AO.png",
+    "bytes": 183028,
+    "sha256": "1f6b0a3d28e821d521f2934e39f284b18693d8c547443c64f6ee74f0637182e3"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunVents_AO.png",
+    "bytes": 177436,
+    "sha256": "f75f4121cd555ed1ccf10917bf5e6340e206cdb1c646d077f462bfdaeeb9dd16"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunVents_Emissive.png",
+    "bytes": 17345,
+    "sha256": "ceed7c16caf6f85dddb913bb577566781cc8bc8f3b62f0048c788db8beda2bb3"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunVents_BaseColor.png",
+    "bytes": 122202,
+    "sha256": "f60980b38ee7c84a8efc037fef5bf23423a873fc5f1b76f560b394b85630621a"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/Gun_Roughness.png",
+    "bytes": 219651,
+    "sha256": "e8f9e6f49fc4d26791eb4b5394c53e8c69d494043044e8e282d36b1fda093f79"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunVents_Roughness.png",
+    "bytes": 315301,
+    "sha256": "dc2c7ac18f810243422fca2b862505b8dcb380308d36bc1c005f7822f02b907a"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunSite_AO.png",
+    "bytes": 124883,
+    "sha256": "0de83a1ed79c4a1df0065cce5a1fd01fe5a689817c1a82a60268775b616372a9"
+  },
+  {
+    "pack": "gun",
+    "name": "gun/GunSite_Opacity.png",
+    "bytes": 490844,
+    "sha256": "44cbb8754a310ebd491e23a60d17545a4eca7fba63a0f742e0b6a189fb8ab2cd"
+  },
+  {
+    "pack": "zombie",
+    "name": "zombie/Zombie.fbx",
+    "bytes": 9655776,
+    "sha256": "a37ea6ca350d90a7916a889f4d133e242702604e3aed1bb33a18c2ed317f6233"
+  },
+  {
+    "pack": "zombie",
+    "name": "zombie/lambert3SG_albedo.jpg",
+    "bytes": 174844,
+    "sha256": "468f53198c768c9132a7c97b860897e95bb254a22deec8f9db4e462caa46e24b"
+  },
+  {
+    "pack": "zombie",
+    "name": "zombie/lambert3SG_roughness.jpg",
+    "bytes": 181268,
+    "sha256": "a16abd38ab2bf591ee5e93036b5a71fc1d7abe948e2ecbc568cecc9b8a59fc83"
+  },
+  {
+    "pack": "zombie",
+    "name": "zombie/lambert3SG_AO.jpg",
+    "bytes": 66393,
+    "sha256": "ddd93843ae13a82362d9d385a4b18228081b52cb81f6c56c151faf57732db861"
+  },
+  {
+    "pack": "zombie",
+    "name": "zombie/lambert3SG_metallic.jpg",
+    "bytes": 143280,
+    "sha256": "d8e404b3aa253f51cda3e5941ec1652a89ce5881bfde32ee6b0221f07a672b91"
+  },
+  {
+    "pack": "zombie",
+    "name": "zombie/lambert3SG_normal.png",
+    "bytes": 177675,
+    "sha256": "1e03bf61e7e68c81e7a33ca2c334a22fe2f105052c457cc09ad58e36a712c708"
+  },
+  {
+    "pack": "player",
+    "name": "player/miyako_viewer.fbx",
+    "bytes": 11465212,
+    "sha256": "2e543143344d90e4cb92d229978884df29264d1d03c30fdce76424eede7d3dcd"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_brow_Roughness.png",
+    "bytes": 1322,
+    "sha256": "0437e1ca8bde8f02a144f7b1ca591dfd772805e9f115d2e5d873248e8079b864"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_inner_BaseColor.png",
+    "bytes": 166987,
+    "sha256": "38608b2bab9454ed3e400aca13e2e79d7971451972948596489d2ce718f2e859"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_braid_BaseColor.png",
+    "bytes": 71230,
+    "sha256": "9123fb29ad56e330c97c2cdf5baab057eb64442b645284a8b7514b3cc30e29b1"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_iris_BaseColor.png",
+    "bytes": 104262,
+    "sha256": "d1218426f86d4b9ce24b20c3286801f730fa5635986deb04c6dba9aade9eb7e1"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_headset_Roughness.png",
+    "bytes": 55651,
+    "sha256": "b59b2443530bcf3583308a295270385f35708484634808357b4313a4f293c9a5"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_body_BaseColor.png",
+    "bytes": 31166,
+    "sha256": "dd5d34b4fa0d917eaf5406193cc7facb90155d5bca7ee131284c92612fd11f13"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_iris_Roughness.png",
+    "bytes": 3178,
+    "sha256": "25a54374d6ec1b15805e4e18643b0665d45c32c504aa14621cfb0decb6434bd0"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_sleeve_BaseColor.png",
+    "bytes": 54425,
+    "sha256": "076e71436da80213c135ce23e7ee0410edb27e842b745159be2a5d607b06234d"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_knee_BaseColor.png",
+    "bytes": 43841,
+    "sha256": "10b936dc0eef18a75991facba0aa18e00dd88fb57298aea579387687d242a7dc"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_BaseColor.png",
+    "bytes": 112607,
+    "sha256": "53037b49fbad4a9b94dffb83a4b7f3926a98b7e257d8e48ec456f46769741fcd"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_Roughness.png",
+    "bytes": 112330,
+    "sha256": "254025e33aa282898d5997cec0a23833dfa691ae43d1d40e7b03da31e1ade709"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_skirt_BaseColor.png",
+    "bytes": 101980,
+    "sha256": "df5a665b7aad4107198a3aadb401f0590db8f21ba94034605d0cfaa6e40f5319"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_face_back_BaseColor.png",
+    "bytes": 6706,
+    "sha256": "430fa8dffe9ebcdaf527184147be74f22a735fa3567dc712a86d52c78fbbdf50"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_bodytight_Roughness.png",
+    "bytes": 240384,
+    "sha256": "05b72471e6088c7c03ea53a0b007537d95cc2b92c62701b04854113330e3d7c4"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_back_Roughness.png",
+    "bytes": 102105,
+    "sha256": "660af0a7685675582ef567afb7c8c226a7ca9653a4d28ff0641d3c98e21a7673"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_sleeve_Roughness.png",
+    "bytes": 63130,
+    "sha256": "c46c2f68409b958d6c402e0d1e788bedb5f72da764a9f9dac282d4cb93dd6eb0"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_face_Roughness.png",
+    "bytes": 15143,
+    "sha256": "294dcef2294d5d93f627dae5e9ca5a52e61a0537a9af1c3cf52b3f88d915684b"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_bodytight_BaseColor.png",
+    "bytes": 92984,
+    "sha256": "59283a068796d77b5b629992679300cde8146d8fe238b5384cffad8afbc82f82"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_ext_Roughness.png",
+    "bytes": 10955,
+    "sha256": "fcb9321afda7374c3e4a8d2290c0e2053fd10ce222d34ebc2fb2257e60c78c29"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_boot_BaseColor.png",
+    "bytes": 54468,
+    "sha256": "6816502a9858bcfe1658665584d85cd0b891ffd1221c08e1f161c7791c3d4e19"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_vest_Roughness.png",
+    "bytes": 46070,
+    "sha256": "d26fe66fe8fd93ed999a05c8e3008d4ca52e7c7d16304b7f794bb93a101ca1b9"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_headset_BaseColor.png",
+    "bytes": 94845,
+    "sha256": "7a88db9555e04ab669264a6b66d83d485ca493decc02d2eb83cd5a4def485fa6"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_boot_Normal.png",
+    "bytes": 276029,
+    "sha256": "cbd5ffd194c791ff8ded94812a75c90c3abac981526114b019233ec20c7b4614"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_brow_BaseColor.png",
+    "bytes": 1903,
+    "sha256": "b165cdb5285f82d34826cee82658b64100399dd2b1589e290eb083685e9b970e"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_face_back_Roughness.png",
+    "bytes": 3178,
+    "sha256": "a4757625b6e7a1da849c5a7416739a1f4531c20caeadb3fcb2911cfcee864294"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_vest_BaseColor.png",
+    "bytes": 89620,
+    "sha256": "07a6008bd22b2f109f1579248d006a911b376bba311f2192c8980d6db146782d"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_inner_Roughness.png",
+    "bytes": 14401,
+    "sha256": "dba110f60db6dbac11ed567cdbab700725b70719d12361acf1088be219ab900f"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_face_BaseColor.png",
+    "bytes": 22657,
+    "sha256": "5450dd21f11a0c1fa20dbb5af0d4a359a383d07340624c34ac9c4170dbd2caf4"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_skirt_Roughness.png",
+    "bytes": 249730,
+    "sha256": "4847d91220ff63d8d63407ff83b7732fb504971b77d9c2d7091929e60944a7c1"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_uniform_BaseColor.png",
+    "bytes": 68963,
+    "sha256": "6b3571e9f0458f652b662b684309ffa69ebd6ec975d24170d47a5e8896c47821"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_knee_Roughness.png",
+    "bytes": 261129,
+    "sha256": "dac18befecf08d3c59706b5b4b1313a75bf86f00ac8095e1664740345038832b"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_body_Roughness.png",
+    "bytes": 12571,
+    "sha256": "d823242c264febbad8831cf88f45e5a3da17671b50518dfd49f28eb8f75bfa6e"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_halo_BaseColor.png",
+    "bytes": 1377,
+    "sha256": "55af33f9c067673f9855082f158eb1e96e23d00b9a8bb5fbf8c855b4509745b8"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_braid_Roughness.png",
+    "bytes": 8326,
+    "sha256": "85cd4a5e1d8ba9c3fb9d084579b06686df8d40a7a1db1d9cb190abd458cacaec"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_back_BaseColor.png",
+    "bytes": 100121,
+    "sha256": "38f2691d7ea93e14e65503186388885b6ea43e17798066bbe8a7bff6b4f04892"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_boot_Roughness.png",
+    "bytes": 283903,
+    "sha256": "ac6553e2d32877ee9ea3ba3c73a304c1d4793e1294a7d0200443be4e68173a4e"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_uniform_Roughness.png",
+    "bytes": 76181,
+    "sha256": "efa5ed518046895981a3e2c89ee438a025045c41d6a6d119746fc5e4804e7a77"
+  },
+  {
+    "pack": "player",
+    "name": "player/textures/i_mtl_miyako_hair_ext_BaseColor.png",
+    "bytes": 82075,
+    "sha256": "a26171877320b9fba96ba56b038458cf9955777b77b56f009cf774632327e004"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/source/SM_Crate_Cine.fbx",
+    "bytes": 299276,
+    "sha256": "331b8fd2c416a0b3b116c24a8edf1dcd7c0f223fdc22430449624231e736cd20"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/idle_fbx/Idle.fbx",
+    "bytes": 1763484,
+    "sha256": "bd293496d00bc539d32445124e058fcb7f184cbcd9228f25523a38129a9ba1ab"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/cement-floor-with-leaves-scan/textures/suelo_u1_v1_4.jpg",
+    "bytes": 1201667,
+    "sha256": "f6b739550efd5d05038b892d478701ca9088d3706cb3d55de04ecae8edf8e901"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/dirty-leaking-concrete-wall/textures/btn_krnl_u1_v1_diffuse-denoise.jpeg",
+    "bytes": 714547,
+    "sha256": "40773be1254fca81950c513bbec546a0a2d1850525f2a1f4c03f4bc31623e769"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/dirty-leaking-concrete-wall/textures/btn_krnl_u2_v1_diffuse-denoise.jpeg",
+    "bytes": 676704,
+    "sha256": "7c770a424195f23c567092a71bd15146f232822d3b3d94ed2066abd0cba56af9"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_BaseColor.jpg",
+    "bytes": 338848,
+    "sha256": "8b25a84ec796aec5c3ff05d63d9f6ab1d001814e47662667eaa27ae6a71fbbe2"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Cavity.jpg",
+    "bytes": 243564,
+    "sha256": "4061b0f6c4091698fedd7ef56f7227896ae4986a656c135d3696133eb47668a8"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Billboard_Opacity.jpg",
+    "bytes": 746698,
+    "sha256": "6d9566df04a10632c1d0ab2c5b4b5eb219952a22714791e938ad2e1b7412962f"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Normal.jpg",
+    "bytes": 292201,
+    "sha256": "9a40259dc9a2df4cbe40bd947027a05a74dfe1a13d80f91cbf0300713713f196"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_AO.jpg",
+    "bytes": 187923,
+    "sha256": "76c2c3fffa334a3fd06b296ff7d06818e5c99176f2d001171cac25632e25864d"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Billboard_Translucency.jpg",
+    "bytes": 177680,
+    "sha256": "3ad6da8cf5aa4e6460da0aeaac7b705858b5b53962cd477943caaa43cbd1f219"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Translucency.jpg",
+    "bytes": 257013,
+    "sha256": "9974a3ffa7bfa9c29276e22a720f8304f911dcd129fa6e3ac53c60b98f7bcb51"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Bump.jpg",
+    "bytes": 69502,
+    "sha256": "fecadaafbc0b4c4f777e30bf6e2f662f3e4d45e468827a13ce0fb1c449b716c3"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Roughness.jpg",
+    "bytes": 97418,
+    "sha256": "3f38ba4ca7991283012e5bd6806b2b10104049dc3113d529fea9a91ca1c0be73"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Billboard_BaseColor.jpg",
+    "bytes": 387817,
+    "sha256": "f0b166735802e3bfc8e22f2136a35920b9ff0fbf1d0328323da2b94945b5c424"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Opacity.jpg",
+    "bytes": 424317,
+    "sha256": "6402df9026c1c3a1865cef8e207c127319161279b565199b347f2ac70c84a4de"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Billboard_Normal.jpg",
+    "bytes": 477248,
+    "sha256": "c2711d31640d4bea6201c64b8aba559064d621b1b5cf1653618495cb7e9d13c3"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Gloss.jpg",
+    "bytes": 96878,
+    "sha256": "c80490f725282b619904504df12d951ac753c387a2232ee5fcfecc32f6c6df0e"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Displacement.jpg",
+    "bytes": 130955,
+    "sha256": "4c433cdf682d0cb2efbcd043f80493e2964bd461ac51db458fd7fcbc81798670"
+  },
+  {
+    "pack": "environment",
+    "name": "extras/xeric_grass_xjfgdhaqx_high/Xeric_Grass_xjfgdhaqx_High_4K_Specular.jpg",
+    "bytes": 64991,
+    "sha256": "08ded2e7c7a598aa39bd8ab6f37c16fa8cdc2f031690d67218a9eee35632af2f"
+  }
+]
