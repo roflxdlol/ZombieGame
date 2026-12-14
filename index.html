@@ -310,9 +310,16 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     const assetChecks = new Map();
     function assetAvailable(relativePath){
       if (!assetChecks.has(relativePath)){
-        assetChecks.set(relativePath, fetch(asset(relativePath), {method:"HEAD"})
+        // Never let a missing or unreachable GitHub Pages asset stall survival boot.
+        const controller=new AbortController();
+        const timeout=setTimeout(() => controller.abort(),1900);
+        const probe=fetch(asset(relativePath), {method:"HEAD",signal:controller.signal})
           .then(res => res.ok)
-          .catch(() => false));
+          .catch(() => false)
+          .finally(() => clearTimeout(timeout));
+        assetChecks.set(relativePath,Promise.race([
+          probe,new Promise(resolve=>setTimeout(()=>resolve(false),2000))
+        ]));
       }
       return assetChecks.get(relativePath);
     }
@@ -4423,7 +4430,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         showProgress("Initialising audio and environment…", 15);
         try{
           audioCtx = new (window.AudioContext || window.webkitAudioContext)({latencyHint:"interactive"});
-          await audioCtx.resume();
+          audioCtx.resume().catch(error => console.warn("Audio resume delayed:",error));
           master = audioCtx.createGain();
           master.gain.value = Number(volumeSetting.value)/100;
           master.connect(audioCtx.destination);
