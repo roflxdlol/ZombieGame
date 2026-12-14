@@ -207,6 +207,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   </script>
   <script type="module">
     import * as THREE from "./vendor/three.module.js";
+    import { unzipSync } from "./vendor/libs/fflate.module.js";
 
     window.THREE = THREE;
     window.zombieModulesReady = Promise.all([
@@ -322,6 +323,96 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         ]));
       }
       return assetChecks.get(relativePath);
+    }
+
+    // User-supplied original FBX and PBR textures are stored as lossless ZIP
+    // archives split into GitHub Pages-sized pieces. They are NOT stand-ins.
+    // Only image dimensions were downscaled for browser/Quest memory limits.
+    const PACK_PARTS=Object.freeze({zombie:1,player:8,bat:16,gun:5,environment:5});
+    const assetPackPromises=new Map();
+    const packedTextureCache=new Map();
+    const packedPrefix=kind=>`assets/packs/${kind}-01.pak`;
+    function packKindForAsset(path){
+      if(path.startsWith("assets/zombie/"))return "zombie";
+      if(path.startsWith("assets/player/"))return "player";
+      if(path.startsWith("assets/bat/"))return "bat";
+      if(path.startsWith("assets/gun/"))return "gun";
+      if(path.startsWith("assets/extras/"))return "environment";
+      return null;
+    }
+    async function loadAssetPack(kind){
+      if(!Object.hasOwn(PACK_PARTS,kind))throw new Error("Unknown asset pack: "+kind);
+      if(!assetPackPromises.has(kind)){
+        const promise=(async()=>{
+          const count=PACK_PARTS[kind];
+          // Limit concurrent transfers on standalone headsets and keep errors
+          // attributable to a specific missing part.
+          const buffers=[];
+          for(let first=1;first<=count;first+=4){
+            const batch=await Promise.all(Array.from({length:Math.min(4,count-first+1)},(_,i)=>{
+              const number=first+i;
+              const path=`assets/packs/${kind}-${String(number).padStart(2,"0")}.pak`;
+              return fetch(asset(path)).then(response=>{
+                if(!response.ok)throw new Error(`${path}: HTTP ${response.status}`);
+                return response.arrayBuffer();
+              });
+            }));
+            buffers.push(...batch);
+          }
+          const total=buffers.reduce((sum,b)=>sum+b.byteLength,0);
+          const joined=new Uint8Array(total);
+          let cursor=0;
+          for(const buffer of buffers){
+            joined.set(new Uint8Array(buffer),cursor);
+            cursor+=buffer.byteLength;
+          }
+          const entries=unzipSync(joined);
+          if(!Object.keys(entries).length)throw new Error(`${kind} ZIP was empty`);
+          console.info(`Loaded supplied ${kind} model pack: ${Object.keys(entries).length} files`);
+          return entries;
+        })().catch(error=>{
+          assetPackPromises.delete(kind);
+          throw error;
+        });
+        assetPackPromises.set(kind,promise);
+      }
+      return assetPackPromises.get(kind);
+    }
+    async function loadPackedFBX(kind,rawPath,loader){
+      const entryName=rawPath.replace(/^assets\//,"");
+      try{
+        const entries=await loadAssetPack(kind);
+        const bytes=entries[entryName];
+        if(!bytes)throw new Error(`Model ${entryName} is absent from ${kind} pack`);
+        const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+        return loader.parse(buffer,asset(`assets/${kind}/`));
+      }catch(packedError){
+        console.warn(`Packed ${kind} model failed; checking loose asset:`,packedError);
+        if(await assetAvailable(rawPath))return loader.loadAsync(asset(rawPath));
+        throw packedError;
+      }
+    }
+    async function loadPackedTexture(kind,path,colorSpace=THREE.NoColorSpace){
+      const key=`${kind}:${path}:${colorSpace}`;
+      if(!packedTextureCache.has(key)){
+        packedTextureCache.set(key,(async()=>{
+          const entries=await loadAssetPack(kind);
+          const bytes=entries[path.replace(/^assets\//,"")];
+          if(!bytes)throw new Error(`Missing packed texture: ${path}`);
+          const mime=bytes[0]===255&&bytes[1]===216?"image/jpeg":"image/png";
+          const url=URL.createObjectURL(new Blob([bytes],{type:mime}));
+          try{
+            const texture=await new THREE.TextureLoader().loadAsync(url);
+            texture.colorSpace=colorSpace;
+            texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+            return texture;
+          }finally{URL.revokeObjectURL(url);}
+        })().catch(error=>{
+          packedTextureCache.delete(key);
+          throw error;
+        }));
+      }
+      return packedTextureCache.get(key);
     }
 
     // ---------------- Scene ----------------
@@ -541,6 +632,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     yawObject.add(playerAvatarRoot);
     let playerAvatarModel = null;
     let playerAvatarMixer = null;
+    // Native Miyako FBX has no AnimationStacks; drive a small set of DEF bones
+    // when there are no clips, rather than letting the character slide in a T-pose.
+    let miyakoProceduralRig = null;
+    let miyakoAnimationPhase = 0;
     const avatarAnimationActions=new Map();
     let activeAvatarAction=null;
     let playerAvatarMoving = 0;
@@ -553,6 +648,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     let suppliedPistolFirstPerson = null;
     let suppliedPistolThirdPerson = null;
     let weaponAssetsPromise = null;
+    let batAssetLoaded = false;
+    let pistolAssetLoaded = false;
     let playerAvatarPromise = null;
 
     function loadSharedTexture(url, colorSpace=THREE.NoColorSpace){
@@ -571,7 +668,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         playerAvatarPromise = (async () => {
           const modules = await window.zombieModulesReady;
           if (!modules) throw new Error("FBX support could not be loaded for the playable character.");
-          const model = await new modules.FBXLoader().loadAsync(asset("assets/player/miyako_viewer.fbx"));
+          const model = await loadPackedFBX("player","assets/player/miyako_viewer.fbx",new modules.FBXLoader());
           const baseColorMaterials = new Set([
             "mtl_miyako_bodytight","mtl_miyako_body","mtl_miyako_boot","mtl_miyako_brow",
             "mtl_miyako_face_back","mtl_miyako_face","mtl_miyako_hair_back","mtl_miyako_hair",
@@ -583,18 +680,18 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           for (const name of baseColorMaterials){
             textureRequests.push([
               `${name}:base`,
-              loadSharedTexture(asset(`assets/player/textures/i_${name}_BaseColor.png`),THREE.SRGBColorSpace)
+              optionalTexture(`assets/player/textures/i_${name}_BaseColor.png`,true)
             ]);
             if (name !== "mtl_miyako_halo"){
               textureRequests.push([
                 `${name}:roughness`,
-                loadSharedTexture(asset(`assets/player/textures/i_${name}_Roughness.png`))
+                optionalTexture(`assets/player/textures/i_${name}_Roughness.png`)
               ]);
             }
             if (name === "mtl_miyako_boot"){
               textureRequests.push([
                 `${name}:normal`,
-                loadSharedTexture(asset(`assets/player/textures/i_${name}_Normal.png`))
+                optionalTexture(`assets/player/textures/i_${name}_Normal.png`)
               ]);
             }
           }
@@ -613,7 +710,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
               if (!material) continue;
               if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
               if (!baseColorMaterials.has(material.name)) continue;
-              material.map = textures.get(`${material.name}:base`);
+              material.map = textures.get(`${material.name}:base`) || null;
               material.roughnessMap = textures.get(`${material.name}:roughness`) || null;
               material.normalMap = textures.get(`${material.name}:normal`) || null;
               material.color.set(0xffffff);
@@ -627,7 +724,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           const bounds = new THREE.Box3().setFromObject(model);
           const height = bounds.max.y-bounds.min.y;
           if (height < 1) throw new Error("The Miyako FBX has invalid character proportions.");
-          model.position.y -= bounds.min.y;
+          const normalizedScale=1.72/height;
+          model.scale.multiplyScalar(normalizedScale);
+          model.position.y -= bounds.min.y*normalizedScale;
           playerAvatarRoot.rotation.y = Math.PI;
           playerAvatarRoot.add(model);
           playerAvatarModel = model;
@@ -639,6 +738,22 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
             const idleClip=model.animations.find(clip=>/idle|breath|stand/i.test(clip.name)) || model.animations[0];
             activeAvatarAction=avatarAnimationActions.get(idleClip.name);
             activeAvatarAction.reset().fadeIn(.3).play();
+          } else {
+            // Miyako's supplied FBX is skinned but has no animation stacks.
+            // Drive selected DEF joints with a lightweight deterministic gait.
+            const bone=(...names)=>names.map(name=>model.getObjectByName(name)).find(Boolean);
+            const controls={
+              leftThigh:bone("DEF-thigh.L","thigh_fk.L"),
+              rightThigh:bone("DEF-thigh.R","thigh_fk.R"),
+              leftShin:bone("DEF-shin.L","shin_fk.L"),
+              rightShin:bone("DEF-shin.R","shin_fk.R"),
+              leftArm:bone("DEF-upper_arm.L","upper_arm_fk.L"),
+              rightArm:bone("DEF-upper_arm.R","upper_arm_fk.R"),
+              spine:bone("DEF-spine.003","DEF-spine"),
+            };
+            miyakoProceduralRig=Object.fromEntries(Object.entries(controls)
+              .filter(([,joint])=>joint)
+              .map(([name,joint])=>[name,{joint,rest:joint.rotation.clone()}]));
           }
           return model;
         })();
@@ -660,102 +775,150 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       return pivot;
     }
 
-    async function loadWeaponAssets(){
-      if (!weaponAssetsPromise){
-        weaponAssetsPromise = (async () => {
-          const modules = await window.zombieModulesReady;
-          if (!modules) throw new Error("FBX support could not be loaded for the supplied weapons.");
-          const loader = new modules.FBXLoader();
-          const [batSource,pistolSource] = await Promise.all([
-            loader.loadAsync(asset("assets/bat/Baseball%20bat/Post-Apocalyptic%20Baseball%20Bat.fbx")),
-            loader.loadAsync(asset("assets/gun/Gun_Lows.fbx"))
-          ]);
-          const textureSpecs = [
-            ["assets/bat/bat-textures/bat-base.png",THREE.SRGBColorSpace],
-            ["assets/bat/bat-textures/bat-roughness.png",THREE.NoColorSpace],
-            ["assets/bat/bat-textures/nail-base.png",THREE.SRGBColorSpace],
-            ["assets/bat/bat-textures/nail-roughness.png",THREE.NoColorSpace],
-            ["assets/bat/bat-textures/fabric-base.png",THREE.SRGBColorSpace],
-            ["assets/bat/bat-textures/fabric-roughness.png",THREE.NoColorSpace],
-            ["assets/gun/Gun_BaseColor.png",THREE.SRGBColorSpace],
-            ["assets/gun/Gun_Roughness.png",THREE.NoColorSpace],
-            ["assets/gun/GunSite_BaseColor.png",THREE.SRGBColorSpace],
-            ["assets/gun/GunSite_Roughness.png",THREE.NoColorSpace],
-            ["assets/gun/GunVents_BaseColor.png",THREE.SRGBColorSpace],
-            ["assets/gun/GunVents_Roughness.png",THREE.NoColorSpace]
-          ];
-          const textureValues = await Promise.all(textureSpecs.map(([path,colorSpace]) =>
-            loadSharedTexture(asset(path),colorSpace)
-          ));
-          const textures = new Map(textureSpecs.map(([path],index) => [path,textureValues[index]]));
-          const assignWeaponMaterials = (root,kind) => {
-            root.traverse(object => {
-              if (!object.isMesh) return;
-              object.castShadow = true;
-              object.receiveShadow = true;
-              const materials = Array.isArray(object.material) ? object.material : [object.material];
-              for (const material of materials){
-                if (!material) continue;
-                let basePath = null;
-                let roughnessPath = null;
-                if (kind === "bat"){
-                  if (material.name === "Бита"){
-                    basePath = "assets/bat/bat-textures/bat-base.png";
-                    roughnessPath = "assets/bat/bat-textures/bat-roughness.png";
-                  } else if (material.name === "Гвоздь"){
-                    basePath = "assets/bat/bat-textures/nail-base.png";
-                    roughnessPath = "assets/bat/bat-textures/nail-roughness.png";
-                  } else {
-                    basePath = "assets/bat/bat-textures/fabric-base.png";
-                    roughnessPath = "assets/bat/bat-textures/fabric-roughness.png";
-                  }
-                } else {
-                  const prefix = material.name === "GunSite" ? "GunSite" :
-                    (material.name === "GunVents" ? "GunVents" : "Gun");
-                  basePath = `assets/gun/${prefix}_BaseColor.png`;
-                  roughnessPath = `assets/gun/${prefix}_Roughness.png`;
-                }
-                material.map = textures.get(basePath);
-                material.roughnessMap = textures.get(roughnessPath);
-                material.color.set(0xffffff);
-                material.roughness = 0.72;
-                material.metalness = kind === "gun" ? 0.38 : 0.12;
-                material.needsUpdate = true;
-              }
-            });
-          };
-          assignWeaponMaterials(batSource,"bat");
-          assignWeaponMaterials(pistolSource,"gun");
-          suppliedBatFirstPerson = centerAndScaleAsset(batSource,1.35);
-          suppliedBatThirdPerson = suppliedBatFirstPerson.clone(true);
-          suppliedBatFirstPerson.position.set(0.32,-0.27,-0.63);
-          suppliedBatFirstPerson.rotation.set(0,Math.PI,0.48);
-          suppliedPistolFirstPerson = centerAndScaleAsset(pistolSource,0.34);
-          suppliedPistolThirdPerson = suppliedPistolFirstPerson.clone(true);
-          suppliedPistolFirstPerson.position.set(0.32,-0.30,-0.62);
-          suppliedPistolFirstPerson.rotation.set(0,Math.PI,0);
-          camera.add(suppliedBatFirstPerson,suppliedPistolFirstPerson);
-          if (playerAvatarModel){
-            const rightHand = playerAvatarModel.getObjectByName("hand_fkR") ||
-              playerAvatarModel.getObjectByName("hand_ikR") ||
-              playerAvatarModel.getObjectByName("DEF-handR");
-            if (rightHand){
-              suppliedBatThirdPerson.position.set(0.015,0.02,0.02);
-              suppliedBatThirdPerson.rotation.set(Math.PI/2,0,0);
-              suppliedPistolThirdPerson.position.set(0.015,0.02,-0.025);
-              suppliedPistolThirdPerson.rotation.set(0,Math.PI,0);
-              rightHand.add(suppliedBatThirdPerson,suppliedPistolThirdPerson);
-            } else {
-              playerAvatarRoot.add(suppliedBatThirdPerson,suppliedPistolThirdPerson);
-              suppliedBatThirdPerson.position.set(0.27,0.94,-0.12);
-              suppliedBatThirdPerson.rotation.set(Math.PI/2,0,0);
-              suppliedPistolThirdPerson.position.set(0.25,1.02,-0.15);
-              suppliedPistolThirdPerson.rotation.set(0,Math.PI,0);
-            }
-          }
-          return true;
-        })();
+    // Orient the FBX bat around the narrow handle end, not its geometric centre.
+    // The supplied bat is Z-long, with the grip on its +Z end and nails at -Z.
+    function fitSuppliedBatToGrip(source,desiredLength=1.04){
+      source.updateMatrixWorld(true);
+      const box=new THREE.Box3().setFromObject(source);
+      const size=box.getSize(new THREE.Vector3());
+      const center=box.getCenter(new THREE.Vector3());
+      const axis=size.z>size.y&&size.z>size.x?"z":size.y>size.x?"y":"x";
+      const longSize=size[axis];
+      if(!Number.isFinite(longSize)||longSize<.01)
+        throw new Error("Bat FBX has invalid bounds");
+      // Sample the authored mesh to identify which END is the wrapped handle.
+      // The broad barrel and nails are thicker than the grip.
+      const radial=(world)=>{
+        const a=axis==="x"?"y":"x",b=axis==="z"?"y":"z";
+        return Math.hypot(world[a]-center[a],world[b]-center[b]);
+      };
+      const point=new THREE.Vector3();
+      let lower=0,upper=0,lowerCount=0,upperCount=0;
+      source.traverse(mesh=>{
+        if(!mesh.isMesh||!mesh.geometry?.attributes?.position)return;
+        const attr=mesh.geometry.attributes.position;
+        const stride=Math.max(1,Math.floor(attr.count/700));
+        for(let i=0;i<attr.count;i+=stride){
+          point.fromBufferAttribute(attr,i).applyMatrix4(mesh.matrixWorld);
+          const t=(point[axis]-box.min[axis])/longSize;
+          if(t<.16){lower+=radial(point);lowerCount++;}
+          else if(t>.84){upper+=radial(point);upperCount++;}
+        }
+      });
+      const lowerRadius=lower/Math.max(1,lowerCount);
+      const upperRadius=upper/Math.max(1,upperCount);
+      const gripAtMax=upperRadius<=lowerRadius;
+      const gripPoint=center.clone();
+      gripPoint[axis]=gripAtMax?box.max[axis]:box.min[axis];
+      const outgoing=new THREE.Vector3();
+      outgoing[axis]=gripAtMax?-1:1;
+      const holder=new THREE.Group();
+      holder.quaternion.setFromUnitVectors(outgoing,new THREE.Vector3(0,1,0));
+      holder.scale.setScalar(desiredLength/longSize);
+      // Set grip origin to hand anchor, not the model centre of mass.
+      source.position.sub(gripPoint);
+      holder.add(source);
+      holder.name="Supplied post-apocalyptic bat · authentic grip";
+      return holder;
+    }
+    async function optionalTexture(path,srgb=false){
+      const colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
+      const kind=packKindForAsset(path);
+      if(kind){
+        try{return await loadPackedTexture(kind,path,colorSpace);}
+        catch(error){console.warn("Packed texture missing:",path,error.message);}
       }
+      try{return await loadSharedTexture(asset(path),colorSpace);}
+      catch(error){
+        console.warn("Optional texture unavailable:",path,error.message);
+        return null;
+      }
+    }
+    async function loadWeaponAssets(available={bat:true,pistol:true}){
+      if(weaponAssetsPromise)return weaponAssetsPromise;
+      weaponAssetsPromise=(async()=>{
+        const modules=await window.zombieModulesReady;
+        if(!modules)throw new Error("FBX weapon importer missing");
+        const tasks=[];
+        if(available.bat)tasks.push((async()=>{
+          const source=await loadPackedFBX("bat",
+            "assets/bat/Baseball bat/Post-Apocalyptic Baseball Bat.fbx",
+            new modules.FBXLoader());
+          const [wood,woodR,metal,metalR,wrap,wrapR]=await Promise.all([
+            optionalTexture("assets/bat/bat-textures/bat-base.png",true),
+            optionalTexture("assets/bat/bat-textures/bat-roughness.png"),
+            optionalTexture("assets/bat/bat-textures/nail-base.png",true),
+            optionalTexture("assets/bat/bat-textures/nail-roughness.png"),
+            optionalTexture("assets/bat/bat-textures/fabric-base.png",true),
+            optionalTexture("assets/bat/bat-textures/fabric-roughness.png")
+          ]);
+          source.traverse(object=>{
+            if(!object.isMesh)return;
+            object.castShadow=true;object.receiveShadow=true;
+            const list=Array.isArray(object.material)?object.material:[object.material];
+            for(const material of list){
+              if(!material)continue;
+              const name=(material.name||"").toLowerCase();
+              const nail=name.includes("гвоздь")||name.includes("nail");
+              const fabric=name.includes("cloth")||name.includes("fabric")||name.includes("wrap");
+              const maps=nail?[metal,metalR]:fabric?[wrap,wrapR]:[wood,woodR];
+              if(maps[0])material.map=maps[0];
+              if(maps[1])material.roughnessMap=maps[1];
+              material.color.set(0xffffff);
+              material.metalness=nail?.42:.07;
+              material.roughness=nail?.65:.88;
+              material.side=THREE.DoubleSide;
+              material.needsUpdate=true;
+            }
+          });
+          const fitted=fitSuppliedBatToGrip(source);
+          suppliedBatFirstPerson=fitted;
+          suppliedBatThirdPerson=fitted.clone(true);
+          batModel.children.forEach(child=>child.visible=false);
+          batModel.add(fitted);
+          const xr=fitted.clone(true);
+          xrBatModel.children.forEach(child=>child.visible=false);
+          xrBatModel.add(xr);
+          batAssetLoaded=true;
+          return fitted;
+        })());
+        if(available.pistol)tasks.push((async()=>{
+          const source=await loadPackedFBX("gun","assets/gun/Gun_Lows.fbx",new modules.FBXLoader());
+          const specs=["Gun","GunSite","GunVents"];
+          const textures=new Map();
+          await Promise.all(specs.flatMap(prefix=>["BaseColor","Roughness"].map(async suffix=>{
+            const key=prefix+"_"+suffix;
+            textures.set(key,await optionalTexture(`assets/gun/${key}.png`,suffix==="BaseColor"));
+          })));
+          source.traverse(object=>{
+            if(!object.isMesh)return;
+            object.castShadow=true;object.receiveShadow=true;
+            const materials=Array.isArray(object.material)?object.material:[object.material];
+            for(const material of materials){
+              if(!material)continue;
+              const n=material.name||"";
+              const prefix=/site/i.test(n)?"GunSite":/vents/i.test(n)?"GunVents":"Gun";
+              material.map=textures.get(prefix+"_BaseColor")||null;
+              material.roughnessMap=textures.get(prefix+"_Roughness")||null;
+              material.roughness=.72;
+              material.metalness=.38;
+              material.color.set(0xffffff);
+              material.needsUpdate=true;
+            }
+          });
+          suppliedPistolFirstPerson=centerAndScaleAsset(source,.34);
+          suppliedPistolThirdPerson=suppliedPistolFirstPerson.clone(true);
+          suppliedPistolFirstPerson.position.set(.32,-.30,-.62);
+          suppliedPistolFirstPerson.rotation.set(0,Math.PI,0);
+          camera.add(suppliedPistolFirstPerson);
+          pistolAssetLoaded=true;
+          return suppliedPistolFirstPerson;
+        })());
+        const results=await Promise.allSettled(tasks);
+        results.filter(result=>result.status==="rejected").forEach(result=>
+          console.warn("Weapon asset failed; alternate weapon remains usable:",result.reason));
+        return batAssetLoaded||pistolAssetLoaded;
+      })();
       return weaponAssetsPromise;
     }
 
@@ -777,6 +940,25 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         playerAvatarMixer.update(dt);
       }
       if (!playerAvatarModel) return;
+      if(miyakoProceduralRig){
+        const locomotion=clamp(speed/6.2,0,1);
+        miyakoAnimationPhase+=dt*(2.9+locomotion*7.5);
+        const stride=Math.sin(miyakoAnimationPhase)*locomotion;
+        const swing=(name,value,rate=10)=>{
+          const item=miyakoProceduralRig[name];
+          if(!item)return;
+          const joint=item.joint;
+          joint.rotation.x+=(item.rest.x+value-joint.rotation.x)*(1-Math.exp(-rate*dt));
+        };
+        swing("leftThigh",stride*.48);
+        swing("rightThigh",-stride*.48);
+        swing("leftShin",Math.max(0,-stride)*.35);
+        swing("rightShin",Math.max(0,stride)*.35);
+        swing("leftArm",-stride*.23-.16);
+        swing("rightArm",stride*.22-.16-(batSwingTimer>0?.45:0));
+        swing("spine",Math.sin(miyakoAnimationPhase*.5)*.025+
+          (batSwingTimer>0?.11:0));
+      }
       if (playerAvatarModel.userData.proceduralSurvivor){
         const stride = Math.sin(avatarMotion.phase)*Math.min(0.7,speed/7);
         const limb = name => playerAvatarModel.getObjectByName(name);
@@ -805,12 +987,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       if (suppliedPistolFirstPerson) suppliedPistolFirstPerson.visible = firstPerson && usingPistol && !survival.gameOver;
       if (suppliedBatThirdPerson) suppliedBatThirdPerson.visible = thirdPersonMode && usingBat && !survival.gameOver;
       if (suppliedPistolThirdPerson) suppliedPistolThirdPerson.visible = thirdPersonMode && usingPistol && !survival.gameOver;
-      if (suppliedBatFirstPerson){
-        const progress = batSwingTimer > 0 ? 1-batSwingTimer/0.34 : 0;
-        const swing = batSwingTimer > 0 ? Math.sin(progress*Math.PI) : 0;
-        suppliedBatFirstPerson.rotation.x = swing*0.82;
-        suppliedBatFirstPerson.rotation.z = 0.48-swing*0.95;
-      }
     }
 
     function getThirdPersonCameraDistance(){
@@ -1306,20 +1482,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     }
     const collegeWall=new THREE.MeshStandardMaterial({map:makeWeatheredConcrete(),color:0xaeb2ae,roughness:.91,metalness:.01});
     function applyWeatheredSurface(material,path,repeatX=1,repeatY=1){
-      // Procedural concrete stays visible when texture packs haven't been uploaded.
-      assetAvailable(path).then(exists=>{
-        if (!exists) return;
-        new THREE.TextureLoader().load(asset(path),texture=>{
-          texture.colorSpace=THREE.SRGBColorSpace;
-          texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-          texture.repeat.set(repeatX,repeatY);
-          texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-          material.map=texture;
-          material.color.set(0xffffff);
-          material.flatShading=false;
-          material.needsUpdate=true;
-        },undefined,error=>console.warn("Optional surface texture failed:",path,error));
-      });
+      // Load the actual supplied scanned surface from the packed art archive.
+      // Keep procedural PBR material only when optional art cannot load.
+      optionalTexture(path,true).then(texture=>{
+        if(!texture)return;
+        texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+        texture.repeat.set(repeatX,repeatY);
+        material.map=texture;
+        material.color.set(0xffffff);
+        material.flatShading=false;
+        material.needsUpdate=true;
+      }).catch(error=>console.warn("Supplied surface could not load:",path,error));
     }
     applyWeatheredSurface(collegeWall,"assets/extras/dirty-leaking-concrete-wall/textures/btn_krnl_u1_v1_diffuse-denoise.jpeg");
     const collegeRoof = new THREE.MeshStandardMaterial({ color:0x3e474b, roughness:0.8, metalness:0.12, flatShading:true });
@@ -2609,7 +2782,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         mysteryCratePromise = (async () => {
           const modules = await window.zombieModulesReady;
           if (!modules) throw new Error("FBX support could not be loaded for the mystery box.");
-          const crate = await new modules.FBXLoader().loadAsync(asset("assets/mystery-crate.fbx"));
+          const crate = await loadPackedFBX("environment","assets/extras/source/SM_Crate_Cine.fbx",new modules.FBXLoader());
           const crateFinish = new THREE.MeshStandardMaterial({
             color:0x626057,roughness:0.84,metalness:0.12
           });
@@ -2761,19 +2934,14 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           const modules = await window.zombieModulesReady;
           if (!modules) throw new Error("FBX support could not be loaded from the local vendor files.");
           const loader = new modules.FBXLoader();
-          const model = await loader.loadAsync(asset("assets/zombie/Zombie.fbx"));
-          const textureLoader = new THREE.TextureLoader();
+          const model = await loadPackedFBX("zombie","assets/zombie/Zombie.fbx",loader);
           const [albedo,ao,metallic,normal,roughness] = await Promise.all([
-            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_albedo.jpg")),
-            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_AO.jpg")),
-            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_metallic.jpg")),
-            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_normal.png")),
-            textureLoader.loadAsync(asset("assets/zombie/lambert3SG_roughness.jpg"))
+            optionalTexture("assets/zombie/lambert3SG_albedo.jpg",true),
+            optionalTexture("assets/zombie/lambert3SG_AO.jpg"),
+            optionalTexture("assets/zombie/lambert3SG_metallic.jpg"),
+            optionalTexture("assets/zombie/lambert3SG_normal.png"),
+            optionalTexture("assets/zombie/lambert3SG_roughness.jpg")
           ]);
-          albedo.colorSpace = THREE.SRGBColorSpace;
-          normal.colorSpace = THREE.NoColorSpace;
-          for (const texture of [ao,metallic,roughness]) texture.colorSpace = THREE.NoColorSpace;
-
           let meshCount = 0;
           model.traverse(object => {
             if (object.isLine || object.isLineSegments || object.isPoints){
@@ -2786,7 +2954,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
               object.geometry.setAttribute("uv2",object.geometry.attributes.uv);
             }
             object.material = new THREE.MeshStandardMaterial({
-              map:albedo,aoMap:ao,metalnessMap:metallic,normalMap:normal,roughnessMap:roughness,
+              map:albedo||null,aoMap:ao||null,metalnessMap:metallic||null,
+              normalMap:normal||null,roughnessMap:roughness||null,
               aoMapIntensity:0.72,metalness:0.08,roughness:0.92,flatShading:false
             });
             object.castShadow = true;
@@ -3031,7 +3200,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         crate:"assets/mystery-crate.fbx"
       };
       const available = Object.fromEntries(await Promise.all(
-        Object.entries(modelFiles).map(async ([name,path]) => [name,await assetAvailable(path)])
+        Object.entries(modelFiles).map(async ([name,path]) => [
+          name,await assetAvailable(packedPrefix(name==="crate"?"environment":name)) ||
+            await assetAvailable(path)
+        ])
       ));
       const modules = await window.zombieModulesReady;
       zombieModules = modules || {
@@ -3043,7 +3215,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       const jobs = [];
       if (modules && available.zombie) jobs.push(loadZombieTemplate());
       if (modules && available.player) jobs.push(loadPlayerAvatar());
-      if (modules && available.bat && available.pistol) jobs.push(loadWeaponAssets());
+      if (modules && (available.bat || available.pistol))
+        jobs.push(loadWeaponAssets(available));
       if (modules && available.crate) jobs.push(loadMysteryCrate());
       const results = await Promise.allSettled(jobs);
       for (const result of results){
@@ -3053,7 +3226,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       if (!playerAvatarModel) createFallbackSurvivor();
       // The weapon and character packs load independently; attach the third-person
       // weapon even when the player's FBX finishes after the gun's FBX.
-      const hand=playerAvatarModel.getObjectByName("hand_fkR") ||
+      const hand=playerAvatarModel.getObjectByName("DEF-hand.R") ||
+        playerAvatarModel.getObjectByName("hand_fk.R") ||
+        playerAvatarModel.getObjectByName("hand_fkR") ||
         playerAvatarModel.getObjectByName("hand_ikR") ||
         playerAvatarModel.getObjectByName("DEF-handR");
       for(const [weapon,kind] of [[suppliedBatThirdPerson,"bat"],[suppliedPistolThirdPerson,"pistol"]]){
@@ -3061,11 +3236,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         if(hand){
           hand.add(weapon);
           weapon.position.set(.015,.02,kind==="bat"?.02:-.025);
-          weapon.rotation.set(kind==="bat"?Math.PI/2:0,kind==="bat"?0:Math.PI,0);
+          weapon.rotation.set(0,kind==="bat"?0:Math.PI,kind==="bat"?.12:0);
         } else {
           playerAvatarRoot.add(weapon);
           weapon.position.set(.27,kind==="bat"?.94:1.02,-.14);
-          weapon.rotation.set(kind==="bat"?Math.PI/2:0,kind==="bat"?0:Math.PI,0);
+          weapon.rotation.set(0,kind==="bat"?0:Math.PI,kind==="bat"?.12:0);
         }
       }
       document.getElementById("assetStatus").textContent =
@@ -3311,43 +3486,75 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       updateSurvivalHud();
     }
 
+    const BAT_SWING_DURATION=.57;
+    let queuedBatImpact=null;
+    let batPoseTime=0;
     function attackZombie(origin,direction){
-      if (!survival.started || survival.gameOver || gamePaused || playerAttackCooldown > 0) return;
-      playerAttackCooldown = 0.48;
-      batSwingTimer = 0.34;
-      if (!origin || !direction){
-        camera.updateMatrixWorld(true);
-        origin = camera.getWorldPosition(new THREE.Vector3());
-        direction = camera.getWorldDirection(new THREE.Vector3());
-      }
-      setAimRay(4.2,origin,direction);
-      const targets = zombies.filter(zombie => zombie.state !== "dead").map(zombie => zombie.group);
-      const hit = raycaster.intersectObjects(targets,true)[0];
-      let target = hit ? zombieForObject(hit.object) : null;
-      if (!target){
-        let closestDistance = 4.2;
-        const aimDirection = direction.clone().setY(0).normalize();
-        for (const zombie of zombies){
-          if (zombie.state === "dead") continue;
-          const toTarget = zombie.group.position.clone().sub(yawObject.position).setY(0);
-          const distance = toTarget.length();
-          if (distance > closestDistance || distance < 0.1) continue;
-          if (aimDirection.dot(toTarget.normalize()) < -0.25) continue;
-          target = zombie;
-          closestDistance = distance;
+      if(!survival.started||survival.gameOver||gamePaused||
+         playerAttackCooldown>0||batSwingTimer>0)return;
+      playerAttackCooldown=.63;
+      batSwingTimer=BAT_SWING_DURATION;
+      queuedBatImpact=origin&&direction?{
+        origin:origin.clone(),direction:direction.clone()
+      }:{origin:null,direction:null};
+    }
+    function resolveBatImpact(savedAim){
+      camera.updateMatrixWorld(true);
+      const origin=savedAim.origin||camera.getWorldPosition(new THREE.Vector3());
+      const direction=savedAim.direction||camera.getWorldDirection(new THREE.Vector3());
+      setAimRay(3.2,origin,direction);
+      const targets=zombies.filter(z=>z.state!=="dead").map(z=>z.group);
+      const hit=raycaster.intersectObjects(targets,true)[0];
+      let target=hit?zombieForObject(hit.object):null;
+      if(!target){
+        let closestDistance=3.1;
+        const aimDirection=direction.clone().setY(0).normalize();
+        for(const zombie of zombies){
+          if(zombie.state==="dead")continue;
+          const toTarget=zombie.group.position.clone().sub(yawObject.position).setY(0);
+          const distance=toTarget.length();
+          if(distance>=closestDistance||distance<.1)continue;
+          if(aimDirection.dot(toTarget.normalize())<.54)continue;
+          target=zombie;
+          closestDistance=distance;
         }
       }
-      if (target) damageZombie(target,1);
+      if(target)damageZombie(target,1);
+      else playGameplayTone(135,.08,"triangle",.023);
     }
-
+    const batEase=(a,b,t)=>{const v=clamp((t-a)/(b-a),0,1);return v*v*(3-2*v);};
     function updateBatSwing(dt){
-      batSwingTimer = Math.max(0,batSwingTimer-dt);
-      const progress = batSwingTimer > 0 ? 1-batSwingTimer/0.34 : 0;
-      const swing = batSwingTimer > 0 ? Math.sin(progress*Math.PI) : 0;
-      batModel.rotation.x = -swing*1.35;
-      batModel.rotation.y = swing*0.48;
-      xrBatModel.rotation.x = -swing*1.35;
-      xrBatModel.rotation.y = swing*0.48;
+      batPoseTime+=dt;
+      batSwingTimer=Math.max(0,batSwingTimer-dt);
+      const active=batSwingTimer>0;
+      const t=active?clamp(1-batSwingTimer/BAT_SWING_DURATION,0,1):0;
+      // Three distinct poses: anticipation, horizontal strike, recovery.
+      const pull=batEase(0,.18,t);
+      const strike=batEase(.18,.55,t);
+      const recover=batEase(.55,1,t);
+      const swingAngle=active?(pull*.54-strike*2.05+recover*1.51):0;
+      const swingLift=active?(pull*.36-strike*.67+recover*.31):0;
+      const sway=active?0:Math.sin(batPoseTime*1.5)*.008;
+      const stepBob=active?0:Math.sin(avatarMotion.phase)*playerAvatarMoving*.014;
+      batModel.position.set(.44+pull*.08-strike*.16+recover*.08,
+        -.47+pull*.025+strike*.085-recover*.11+stepBob,
+        -.72+pull*.09-strike*.21+recover*.12);
+      batModel.rotation.set(-.22+swingLift,
+        -.06+strike*.28-recover*.28,
+        .35+swingAngle+sway);
+      xrBatModel.rotation.set(-.16+(active?swingLift*.55:0),0,
+        -.12+(active?swingAngle*.55:0));
+      if(suppliedBatThirdPerson && thirdPersonMode){
+        suppliedBatThirdPerson.rotation.z =
+          .12+(active?swingAngle*.66:0);
+      }
+      // Damage only at the visible contact frame; not on the mouse-down.
+      if(queuedBatImpact && t>=.52){
+        const impact=queuedBatImpact;
+        queuedBatImpact=null;
+        resolveBatImpact(impact);
+      }
+      if(!active && batSwingTimer<=0)queuedBatImpact=null;
     }
 
     function updateSurvivalHud(){
@@ -3650,22 +3857,48 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     camera.add(swordModel);
     swordModel.visible = false;
 
+    // First-person melee weapon: the handle is at LOCAL ORIGIN, the barrel
+    // rises along +Y. The old bat was constructed along Z, appearing backwards.
     const batModel = new THREE.Group();
-    const batWood = new THREE.MeshStandardMaterial({ color:0x9b6841, roughness:0.76, flatShading:true });
-    const batGrip = new THREE.MeshStandardMaterial({ color:0x34251c, roughness:0.92, flatShading:true });
-    const batBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.038,0.78,10),batWood);
-    batBarrel.rotation.x = Math.PI/2;
-    batBarrel.position.z = -0.15;
+    batModel.name = "Bat hand rig / procedural backup";
+    const batWood = new THREE.MeshStandardMaterial({color:0x76543e,metalness:0.04,roughness:0.82});
+    const batGrip = new THREE.MeshStandardMaterial({color:0x1b2022,roughness:0.96});
+    const batSteel = new THREE.MeshStandardMaterial({color:0x70777b,metalness:0.69,roughness:0.54});
+    const batRust = new THREE.MeshStandardMaterial({color:0x654638,metalness:0.39,roughness:0.89});
+    const batBarrel = new THREE.Mesh(new THREE.LatheGeometry([
+      new THREE.Vector2(.027,-.05),new THREE.Vector2(.047,-.037),
+      new THREE.Vector2(.029,.005),new THREE.Vector2(.028,.16),
+      new THREE.Vector2(.032,.29),new THREE.Vector2(.041,.39),
+      new THREE.Vector2(.056,.52),new THREE.Vector2(.071,.76),
+      new THREE.Vector2(.071,.86),new THREE.Vector2(.061,.96),
+      new THREE.Vector2(0,1.015)
+    ],20),batWood);
+    batBarrel.castShadow=true;
     batModel.add(batBarrel);
-    const batHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.034,0.24,8),batGrip);
-    batHandle.rotation.x = Math.PI/2;
-    batHandle.position.z = 0.34;
+    const batHandle=new THREE.Group();
     batModel.add(batHandle);
-    const batCap = new THREE.Mesh(new THREE.SphereGeometry(0.038,8,6),batGrip);
-    batCap.position.z = 0.47;
-    batModel.add(batCap);
-    batModel.position.set(0.35,-0.3,-0.82);
-    batModel.rotation.z = -0.35;
+    for(let i=0;i<9;i++){
+      const wrap=new THREE.Mesh(new THREE.TorusGeometry(.032, .005,5,12),batGrip);
+      wrap.position.y=.035+i*.034;
+      wrap.rotation.x=Math.PI/2;
+      batHandle.add(wrap);
+    }
+    // A few uneven nails and rusted metal repairs evoke the supplied
+    // post-apocalyptic bat when the original FBX pack has not been uploaded.
+    for(const [h,twist] of [[.63,.4],[.75,2.4],[.86,4.3]]){
+      const spike=new THREE.Mesh(new THREE.CylinderGeometry(.003,.014,.17,6),batSteel);
+      spike.position.set(Math.cos(twist)*.097,h,Math.sin(twist)*.097);
+      spike.rotation.set(Math.cos(twist)*1.18,0,-Math.sin(twist)*1.18);
+      batModel.add(spike);
+    }
+    for(const height of [.49,.92]){
+      const repair=new THREE.Mesh(new THREE.TorusGeometry(.068,.008,6,17),batRust);
+      repair.rotation.x=Math.PI/2;
+      repair.position.y=height;
+      batModel.add(repair);
+    }
+    batModel.position.set(.44,-.47,-.72);
+    batModel.rotation.set(-.22,-.06,.35);
     camera.add(batModel);
     batModel.visible = true;
 
@@ -3709,8 +3942,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     xrSwordModel.visible = false;
     xrControllers[1].add(xrSwordModel);
     const xrBatModel = batModel.clone(true);
-    xrBatModel.position.set(0,-0.05,-0.22);
-    xrBatModel.rotation.set(0,0,-0.18);
+    xrBatModel.position.set(.005,-.04,-.02);
+    xrBatModel.rotation.set(-.16,0,-.12);
     xrBatModel.scale.setScalar(1.0);
     xrBatModel.visible = false;
     xrControllers[1].add(xrBatModel);
@@ -4094,6 +4327,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       playerDamageCooldown = 0;
       playerDamageFlash = 0;
       batSwingTimer = 0;
+      queuedBatImpact=null;
       yawObject.position.set(0, PLAYER_Y, -8);
       yawObject.rotation.set(0,Math.PI,0);
       thirdPersonMode = false;
@@ -4566,8 +4800,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         heldBlockModel.visible = false;
         swordModel.visible = false;
         handModel.visible = false;
-        batModel.visible = !thirdPersonMode && !survival.gameOver && equippedWeapon === "bat" &&
-          !suppliedBatFirstPerson;
+        batModel.visible = !thirdPersonMode && !survival.gameOver && equippedWeapon === "bat";
         if (!survival.gameOver){
           updatePlayerVertical(dt);
           const speed = keys.shift ? 8.5 : 4.9;
