@@ -1,0 +1,5 @@
+- Recovered ambient audio and model files at existing loader paths.
+- Added pinned Three.js module and FBX loader imports.
+- Added ACES filmic tone mapping and exposure.
+- Applied supplied concrete wall and floor textures to existing materials.
+- Preserved original HTML in backup.
