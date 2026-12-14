@@ -1,33 +1,26 @@
-# Testing report — Resurgence 0.2
+# Verification report — integrated model-pack build
 
-## Passed checks
-- Extracted the complete game `<script type="module">` from the updated `index.html`.
-- Ran `node --check` on that module: PASS (JavaScript parses).
-- Confirmed exact repository paths for local Three.js r159 ESM, FBXLoader, SkeletonUtils, fflate, NURBSCurve and NURBSUtils were committed.
-- Verified GitHub fetch can retrieve the updated `index.html` from the main branch.
-- Checked the redesigned menu layout in a 1440×900 headless browser using an inline UI test variant.
+## Checks completed
+- **JavaScript:** extracted the updated module from `index.html` and ran `node --check`: **PASS**.
+- **Archive integrity:** every generated original-model ZIP passed Python zipfile CRC verification: **PASS**.
+- **Multipart reconstruction:** all 5 art packs were reassembled from the expected ordered 1.8 MB chunks and matched the source-pack SHA-256 hashes: **PASS**.
+- **GitHub uploads:** original model ZIP parts committed under `assets/packs/`; latest `index.html` committed and retrieval verified.
+- **Rig audit:** supplied Zombie.fbx includes four animation stacks: Idle, Walk, Attack and Death. Supplied Miyako FBX contains skinned DEF bones but no animation stacks. The bat is long along the original FBX Z axis with a thinner grip end.
 
-## Known testing constraints
-- This test environment cannot create a WebGL context in Chromium (software rendering failed). A full rendered-scene visual comparison is therefore **not verified**.
-- No Meta Quest headset is attached; WebXR gameplay and frame rate were **not tested**.
-- The original 3D art pack and audio files are **not uploaded to GitHub**. Real FBX rigging, model grips, texture binding, procedural-to-FBX transition and spatial audio with original MP3 files are **not tested**.
-- GitHub Pages deployment depends on the repository's Pages settings; live deployment status has not been confirmed.
-- Runtime performance and gameplay scenarios require a real desktop browser with WebGL and a Quest browser.
+## Not yet verified
+- **True browser WebGL rendering:** no physical GPU/WebGL context was available for model inspection in the working environment. Real FBX import/rendering and texture mapping have not been visually confirmed.
+- **Animation appearance:** bat hand placement, Miyako bone deformation, zombie clip crossfade and impact syncing have passed syntax checks only, not visual acceptance.
+- **Standalone Meta Quest:** FPS, controller support and memory footprint not benchmarked.
+- **Live Pages URL:** requires the repository's Pages settings; no successful live-website render was confirmed.
+- **Real collision and survival playthrough:** needs actual browser testing.
 
-## Manual acceptance checklist
-1. Enable GitHub Pages and open its HTTPS URL.
-2. Confirm **START SURVIVAL** enters the game without a 404 failure screen.
-3. Test movement, sprint, jump, aiming and both camera modes.
-4. Confirm zombie fallback enemies spawn, move, take damage, die, and trigger new waves.
-5. Try mystery box, weapon switching, reload interruption, doors and barricades.
-6. Press P to change graphics, exposure, volume and flash accessibility, then resume.
-7. Restart mid-wave using R and check for errors.
-8. Verify models and audio once their binary assets are uploaded.
-9. Test Quest VR enter/exit/controller inputs separately and profile its refresh rate.
-
-Do not claim the build is bug-free or fully validated until the manual checks pass.
-
-## Additional startup regression check
-- In a headless Chromium test with the WebGL renderer substituted by a no-op mock and all optional art/audio requests unavailable, **START SURVIVAL** reached `Survival ready. First wave approaching.` after the 2-second asset-probe deadlines.
-- Confirmed `#hud` became visible, the first wave was initialised and the status switched to `STANDALONE ART MODE`.
-- No JavaScript page exceptions were reported in that simulated-renderer startup test. This is **not** a real WebGL rendering or performance test.
+## Acceptance checklist
+1. Open the GitHub Pages HTTPS URL (not file://).
+2. Confirm the startup status changes to **MODEL PACK ACTIVE**.
+3. Check first-person bat handle is next to the glove and barrel extends upward, not backwards.
+4. Swing: observe the wind-up, impact and recovery; verify the hit marker appears at contact.
+5. Toggle V to inspect Miyako, leg gait, bone deformations and weapon placement.
+6. Confirm textured zombie, idle/walk/attack/death states and collision with obstacles.
+7. Buy/equip pistol and confirm the real gun model appears with correct textures.
+8. Inspect campus floors, wall textures and crate. Check DevTools for 404 and FBX parsing errors.
+9. Test restart, weapon switching, reload interruptions, and Quest WebXR separately.
