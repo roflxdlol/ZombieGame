@@ -741,7 +741,12 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           } else {
             // Miyako's supplied FBX is skinned but has no animation stacks.
             // Drive selected DEF joints with a lightweight deterministic gait.
-            const bone=(...names)=>names.map(name=>model.getObjectByName(name)).find(Boolean);
+            const allBones=[];
+            model.traverse(node=>{if(node.isBone)allBones.push(node);});
+            const normalize=name=>name.toLowerCase().replace(/[^a-z0-9]/g,"");
+            const bone=(...names)=>names.map(name=>
+              model.getObjectByName(name)||allBones.find(candidate=>
+                normalize(candidate.name)===normalize(name))).find(Boolean);
             const controls={
               leftThigh:bone("DEF-thigh.L","thigh_fk.L"),
               rightThigh:bone("DEF-thigh.R","thigh_fk.R"),
@@ -873,7 +878,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
           });
           const fitted=fitSuppliedBatToGrip(source);
           suppliedBatFirstPerson=fitted;
-          suppliedBatThirdPerson=fitted.clone(true);
+          suppliedBatThirdPerson=new THREE.Group();
+          suppliedBatThirdPerson.name="Third-person bat swing mount";
+          suppliedBatThirdPerson.add(fitted.clone(true));
           batModel.children.forEach(child=>{
             if(child.name!=="Melee gripping hand")child.visible=false;
           });
@@ -3221,6 +3228,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         jobs.push(loadWeaponAssets(available));
       if (modules && available.crate) jobs.push(loadMysteryCrate());
       const results = await Promise.allSettled(jobs);
+      // The FBX parser copies geometry and textures are cached separately;
+      // release ZIP entries after loading to reduce retained Quest memory.
+      assetPackPromises.clear();
       for (const result of results){
         if (result.status === "rejected") console.warn("Optional art asset unavailable:",result.reason);
       }
